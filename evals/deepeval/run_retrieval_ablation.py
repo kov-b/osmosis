@@ -164,10 +164,8 @@ async def run_ablation() -> dict[str, Any]:
 
             # For pure_sparse mode, judge uses top sparse candidate directly
             eval_hits = ranked[:5]
-            if mode == "pure_sparse" and eval_hits:
-                # Sparse mode lacks dense cosine calibration when lexical overlap is zero
-                if eval_hits[0].sparse_bm25 <= 0.0:
-                    eval_hits = [replace(eval_hits[0], dense_cosine=0.0)]
+            if mode == "pure_sparse" and eval_hits and eval_hits[0].sparse_bm25 <= 0.0:
+                eval_hits = [replace(eval_hits[0], dense_cosine=0.0)]
 
             verdict = await evaluate_dedupe_or_conflict(
                 draft_title=q_text[:60],

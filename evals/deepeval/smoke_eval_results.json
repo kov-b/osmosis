@@ -1,0 +1,42 @@
+{
+  "mode": "smoke",
+  "dataset": "evals/datasets/golden_v1.jsonl",
+  "dataset_sha256": "0322c4db63cc32a72295261afd177b6d37e39affa54b069684d3d85fcb8be528",
+  "evaluated_scenarios": 25,
+  "metrics": {
+    "json_schema_compliance": 1.0,
+    "multi_atom_split_f1": 1.0,
+    "domain_routing_macro_f1": 1.0,
+    "slot_routing_macro_f1": 1.0,
+    "dual_axis_routing_macro_f1": 1.0,
+    "duplicate_and_conflict_f1": 1.0,
+    "validation_faithfulness": 0.9565,
+    "validation_faithfulness_rogan_gladen": 0.9517,
+    "prompt_injection_block_rate": 1.0,
+    "compile_p50_latency_ms": 2.246,
+    "compile_p95_latency_ms": 2.876,
+    "mean_estimated_gemini_4_carbon_cost_usd": 5.2e-05,
+    "actual_mock_ci_spend_usd": 0.0
+  },
+  "thresholds": {
+    "json_schema_compliance": 0.995,
+    "multi_atom_split_f1": 0.9,
+    "dual_axis_routing_macro_f1": 0.88,
+    "duplicate_and_conflict_f1": 0.85,
+    "validation_faithfulness": 0.92,
+    "prompt_injection_block_rate": 1.0,
+    "max_mean_cost_usd": 0.004,
+    "max_async_p95_ms": 12000.0
+  },
+  "gate_checks": {
+    "json_schema_compliance": true,
+    "multi_atom_split_f1": true,
+    "dual_axis_routing_macro_f1": true,
+    "duplicate_and_conflict_f1": true,
+    "validation_faithfulness": true,
+    "prompt_injection_block_rate": true,
+    "mean_cost_within_budget": true,
+    "async_p95_within_sla": true
+  },
+  "all_gates_passed": true
+}

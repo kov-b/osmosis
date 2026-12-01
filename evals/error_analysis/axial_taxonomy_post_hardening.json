@@ -1,0 +1,13 @@
+{
+  "prefix": "post_hardening",
+  "total_traces": 112,
+  "golden_traces": 100,
+  "level3_self_use_traces": 12,
+  "exact_end_to_end_pass_count": 107,
+  "exact_end_to_end_pass_rate": 0.9554,
+  "total_failed_traces": 5,
+  "axial_failure_modes": {
+    "FM-01_UNNUMBERED_PROSE_UNDER_SPLIT": 1,
+    "FM-05_MEMORY_DEDUPE_OR_CONFLICT_MISS": 4
+  }
+}

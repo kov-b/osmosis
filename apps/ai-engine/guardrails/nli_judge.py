@@ -88,6 +88,11 @@ CONTRADICTION_PAIRS: tuple[tuple[frozenset[str], frozenset[str], str], ...] = (
         frozenset({"continuously", "2x", "every", "podcasts"}),
         "Continuous 2x audio during every walk conflicts with your unplugged solitude walk.",
     ),
+    (
+        frozenset({"stop", "cut", "10", "12:00"}),
+        frozenset({"16:30", "double", "afternoon", "espresso"}),
+        "Late-afternoon 16:30 espresso violates your 12:00 PM / 10-hour pre-bed caffeine cutoff.",
+    ),
 )
 
 

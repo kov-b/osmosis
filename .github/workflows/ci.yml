@@ -84,8 +84,10 @@ jobs:
       - name: Unit, RLS Database & Frozen Golden Dataset Tests (MOCK_AI=true)
         run: uv run pytest -v
 
-      - name: Retrieval Ablation & Promptfoo 100% Red-Team Gate
+      - name: Judge Calibration, 25-Case Compiler Smoke Gate, Ablation & Promptfoo 100% Red-Team Gate
         run: |
+          uv run python ../../evals/judges/validate_judges.py
+          uv run python ../../evals/deepeval/run_compiler_eval.py --mode smoke
           uv run python ../../evals/deepeval/run_retrieval_ablation.py
           uv run python ../../evals/promptfoo/run_redteam_gate.py
 

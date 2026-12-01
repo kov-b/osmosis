@@ -45,13 +45,23 @@ class Settings(BaseSettings):
         validation_alias="OLLAMA_API_BASE",
     )
     gemini_api_key: str = Field(default="", validation_alias="GEMINI_API_KEY")
-    llm_timeout_seconds: int = Field(
-        default=30,
-        ge=1,
-        le=120,
+    llm_timeout_seconds: float = Field(
+        default=15.0,
+        ge=0.05,
+        le=120.0,
         validation_alias="LLM_TIMEOUT_SECONDS",
     )
     llm_max_retries: int = Field(default=2, ge=0, le=5, validation_alias="LLM_MAX_RETRIES")
+    enable_provider_fallback: bool = Field(
+        default=True,
+        validation_alias="ENABLE_PROVIDER_FALLBACK",
+    )
+    langfuse_public_key: str = Field(default="", validation_alias="LANGFUSE_PUBLIC_KEY")
+    langfuse_secret_key: str = Field(default="", validation_alias="LANGFUSE_SECRET_KEY")
+    langfuse_host: str = Field(
+        default="https://cloud.langfuse.com",
+        validation_alias="LANGFUSE_HOST",
+    )
 
     database_url: str = Field(
         default="postgresql+psycopg://postgres:postgres@127.0.0.1:5432/osmosis",

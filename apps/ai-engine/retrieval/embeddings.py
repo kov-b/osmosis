@@ -114,11 +114,11 @@ def compute_deterministic_embedding(text: str) -> list[float]:
     restraint_hits = sum(1 for tok in tokens if tok in POLARITY_POSITIVE_CUES)
     immediate_hits = sum(1 for tok in tokens if tok in POLARITY_OPPOSING_CUES)
     if restraint_hits > immediate_hits:
-        vec[120] += 1.85
-        vec[121] -= 1.45
+        vec[120] += 1.05
+        vec[121] -= 0.75
     elif immediate_hits > restraint_hits:
-        vec[120] -= 1.45
-        vec[121] += 1.85
+        vec[120] -= 0.75
+        vec[121] += 1.05
 
     # 3. Length-normalized stem projection across dims 128..767 (prevents length decay)
     span = EMBEDDING_DIM - 128

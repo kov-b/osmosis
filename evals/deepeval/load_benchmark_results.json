@@ -1,0 +1,22 @@
+{
+  "sync_dashboard_500_burst": {
+    "requests": 500,
+    "concurrency": 25,
+    "errors": 0,
+    "p50_ms": 10.385,
+    "p95_ms": 14.141,
+    "p99_ms": 34.888,
+    "sla_target_p95_ms": 250.0,
+    "passed": true
+  },
+  "async_pipeline_50_burst": {
+    "requests": 50,
+    "concurrency": 25,
+    "errors": 0,
+    "p50_ms": 117.805,
+    "p95_ms": 121.151,
+    "p99_ms": 123.91,
+    "sla_target_p95_ms": 12000.0,
+    "passed": true
+  }
+}
