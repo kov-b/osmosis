@@ -52,8 +52,9 @@ test: ## Run deterministic backend pytest suite (MOCK_AI=true) and web unit chec
 test-e2e: ## Run Playwright E2E and Axe WCAG 2.1 AA Dark/Light contrast suite
 	cd $(WEB_DIR) && npm run test:e2e
 
-eval: ## Verify frozen 100-case golden_v1.jsonl integrity, dual-axis coverage, and smoke gate
-	cd $(AI_DIR) && MOCK_AI=true uv run pytest tests/test_golden_dataset.py tests/test_adapter.py -v
+eval: ## Verify frozen 100-case golden_v1.jsonl integrity, retrieval ablation, and smoke gate
+	cd $(AI_DIR) && MOCK_AI=true uv run pytest tests/test_golden_dataset.py tests/test_adapter.py tests/test_langgraph_compiler.py -v
+	cd $(AI_DIR) && MOCK_AI=true uv run python ../../evals/deepeval/run_retrieval_ablation.py > /dev/null
 
 secret-scan: ## Scan repository for leaked secrets using gitleaks (if installed)
 	@if command -v gitleaks >/dev/null 2>&1; then \

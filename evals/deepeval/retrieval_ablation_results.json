@@ -1,0 +1,40 @@
+{
+  "dataset": "evals/datasets/golden_v1.jsonl",
+  "corpus_size": 35,
+  "paired_query_count": 30,
+  "novel_negative_query_count": 15,
+  "configurations": {
+    "pure_dense": {
+      "precision_at_1": 0.9667,
+      "recall_at_5": 1.0,
+      "mrr_at_10": 0.9833,
+      "dedupe_conflict_f1": 0.8783,
+      "p50_latency_ms": 2.298,
+      "p95_latency_ms": 2.43
+    },
+    "pure_sparse": {
+      "precision_at_1": 0.7667,
+      "recall_at_5": 0.8667,
+      "mrr_at_10": 0.8069,
+      "dedupe_conflict_f1": 0.8261,
+      "p50_latency_ms": 2.3,
+      "p95_latency_ms": 2.374
+    },
+    "hybrid_rrf": {
+      "precision_at_1": 0.9333,
+      "recall_at_5": 1.0,
+      "mrr_at_10": 0.9511,
+      "dedupe_conflict_f1": 0.8783,
+      "p50_latency_ms": 2.307,
+      "p95_latency_ms": 2.374
+    },
+    "hybrid_rrf_rerank": {
+      "precision_at_1": 1.0,
+      "recall_at_5": 1.0,
+      "mrr_at_10": 1.0,
+      "dedupe_conflict_f1": 0.8915,
+      "p50_latency_ms": 2.44,
+      "p95_latency_ms": 2.564
+    }
+  }
+}

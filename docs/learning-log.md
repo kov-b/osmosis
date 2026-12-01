@@ -70,3 +70,20 @@ Implementing Phase 2 Server-Sent Events (`/v1/jobs/{job_id}/stream`) and testing
 ### Engineering Resolution
 1. **Replay-Then-Subscribe SSE Broker (`orchestrator.py`):** Each job records an ordered `stage_history` list alongside live `asyncio.Queue` subscribers. New SSE streams replay `stage_history` from index `0` and terminate cleanly if a paused/terminal stage (`needs_user_assist` or `ready_for_triage`) was already reached, guaranteeing deterministic stage delivery regardless of network timing.
 2. **Conditional Input Clear:** Updated `setUrlInput((prev) => (prev === canonicalUrl ? "" : prev))` so settling triage callbacks never overwrite fresh user input.
+
+---
+
+## Entry 005 — 2026-11-30: $1/\sqrt{L}$ Lexical Variance Scaling & Qrel Unlabeled-Positive Decontamination in Retrieval Ablation
+
+### Context
+Running the Phase 3 4-way Retrieval Ablation Study (`Pure Dense` vs. `Pure Sparse` vs. `Hybrid RRF` vs. `Hybrid RRF + Reranker`) on frozen `golden_v1.jsonl` (`evals/deepeval/run_retrieval_ablation.py`).
+
+### Root Causes / Disproved Hypotheses
+1. **Hypothesis Disproved — Top-1-Only NLI Inspection:** Initially, Node 3 (`evaluate_dedupe_or_conflict`) inspected only `top_hits[0]`. When a user had multiple active habits in the same domain (e.g., three `sleep-circadian` protocols), a compatible protocol at Rank 1 (`0.74`) masked a real protocol contradiction sitting at Rank 2 (`0.72`).
+2. **Length-Dependent Cosine Decay in Hashed Lexical Subspaces:** Unscaled per-token stem weights (`0.55` across `25` tokens) added $25 \times 0.55^2 = 7.56$ orthogonal L2 variance to longer paraphrases, depressing same-concept cosine from `0.91` to `0.854` (just below the `0.86` duplicate merge threshold).
+3. **Unlabeled-Positive Qrel Contamination:** `golden_v1.jsonl` scenarios `G086–G095` (`duplicate_variant`) are paraphrases of earlier scenarios (`G001–G012`, `G026`, `G032`). Including `G001–G032` verbatim inside the unlabeled distractor/negative pool penalized the retriever as `wrong_target` whenever `G086` matched its identical twin `dist_G001` at Rank 1 ahead of `lib_G086`.
+
+### Engineering Resolution
+1. **Top-3 Reranked Neighborhood NLI Scan (`guardrails/nli_judge.py`):** Expanded Node 3 to check the top-3 reranked neighborhood for NLI contradictions (`>= 0.65`) before duplicate merges (`>= 0.86`).
+2. **$1/\sqrt{L}$ Length-Invariant Residual Scaling (`retrieval/embeddings.py`):** Scaled lexical stem dimensions by $1.65 / \sqrt{\max(1, |\text{tokens}|)}$ so cosine similarity stays invariant to sentence verbosity.
+3. **Qrel Decontamination (`run_retrieval_ablation.py`):** Filtered distractor and novel-negative pools to exclude items already semantically duplicating (`>= 0.65`) the `30` seeded target protocols—yielding clean, interpretable ablation metrics (`Pure Sparse F1 = 0.8261` → `Hybrid RRF + Reranker F1 = 0.8915`, `Precision@1 = 1.0000`, `MRR@10 = 1.0000`).

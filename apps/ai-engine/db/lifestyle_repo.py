@@ -208,6 +208,18 @@ class LifestyleRepository(Protocol):
         max_active_capacity: int,
     ) -> SlotOut: ...
 
+    async def reinforce_atom_evidence(
+        self,
+        user_id: uuid.UUID,
+        atom_id: uuid.UUID,
+    ) -> AtomOut: ...
+
+    async def archive_atom(
+        self,
+        user_id: uuid.UUID,
+        atom_id: uuid.UUID,
+    ) -> AtomOut: ...
+
     async def dev_reset(
         self,
         user_id: uuid.UUID,
@@ -789,6 +801,70 @@ class SqliteLifestyleRepository:
             finally:
                 self._close_if_transient(conn)
 
+    async def reinforce_atom_evidence(
+        self,
+        user_id: uuid.UUID,
+        atom_id: uuid.UUID,
+    ) -> AtomOut:
+        with self._lock:
+            conn = self._connect()
+            try:
+                uid = str(user_id)
+                cur = conn.execute(
+                    "UPDATE knowledge_atoms SET evidence_count = evidence_count + 1 "
+                    "WHERE id = ? AND user_id = ?",
+                    (str(atom_id), uid),
+                )
+                if cur.rowcount == 0:
+                    raise EntityNotFoundError(f"Atom {atom_id} not found for user.")
+                dashboard = self._fetch_dashboard_sync(conn, user_id)
+                conn.commit()
+                return self._find_atom_in_dashboard(dashboard, atom_id)
+            finally:
+                self._close_if_transient(conn)
+
+    async def archive_atom(
+        self,
+        user_id: uuid.UUID,
+        atom_id: uuid.UUID,
+    ) -> AtomOut:
+        with self._lock:
+            conn = self._connect()
+            try:
+                uid = str(user_id)
+                row = conn.execute(
+                    "SELECT automaticity_score FROM knowledge_atoms WHERE id = ? AND user_id = ?",
+                    (str(atom_id), uid),
+                ).fetchone()
+                if row is None:
+                    raise EntityNotFoundError(f"Atom {atom_id} not found for user.")
+                conn.execute(
+                    "UPDATE knowledge_atoms SET status = 'archived' WHERE id = ? AND user_id = ?",
+                    (str(atom_id), uid),
+                )
+                conn.execute(
+                    """
+                    INSERT INTO action_events (
+                        id, user_id, atom_id, event_type,
+                        previous_automaticity, new_automaticity, occurred_at
+                    )
+                    VALUES (?, ?, ?, 'archived', ?, ?, ?)
+                    """,
+                    (
+                        str(uuid.uuid4()),
+                        uid,
+                        str(atom_id),
+                        float(row["automaticity_score"]),
+                        float(row["automaticity_score"]),
+                        datetime.now(UTC).isoformat(),
+                    ),
+                )
+                dashboard = self._fetch_dashboard_sync(conn, user_id)
+                conn.commit()
+                return self._find_atom_in_dashboard(dashboard, atom_id)
+            finally:
+                self._close_if_transient(conn)
+
     async def dev_reset(
         self,
         user_id: uuid.UUID,
@@ -1205,6 +1281,41 @@ class PostgresLifestyleRepository:
             if s.slot_key == slot_key:
                 return s
         raise EntityNotFoundError(f"Unknown slot_key: {slot_key}")
+
+    async def reinforce_atom_evidence(
+        self,
+        user_id: uuid.UUID,
+        atom_id: uuid.UUID,
+    ) -> AtomOut:
+        async with rls_user_session(self._sessions, user_id=user_id) as sess:
+            atom = await sess.get(KnowledgeAtom, atom_id)
+            if atom is None:
+                raise EntityNotFoundError(f"Atom {atom_id} not found for user.")
+            atom.evidence_count = atom.evidence_count + 1
+        dashboard = await self._fetch_dashboard_in_tx(user_id)
+        return SqliteLifestyleRepository._find_atom_in_dashboard(dashboard, atom_id)
+
+    async def archive_atom(
+        self,
+        user_id: uuid.UUID,
+        atom_id: uuid.UUID,
+    ) -> AtomOut:
+        async with rls_user_session(self._sessions, user_id=user_id) as sess:
+            atom = await sess.get(KnowledgeAtom, atom_id)
+            if atom is None:
+                raise EntityNotFoundError(f"Atom {atom_id} not found for user.")
+            atom.status = "archived"
+            sess.add(
+                ActionEvent(
+                    user_id=user_id,
+                    atom_id=atom.id,
+                    event_type="archived",
+                    previous_automaticity=atom.automaticity_score,
+                    new_automaticity=atom.automaticity_score,
+                )
+            )
+        dashboard = await self._fetch_dashboard_in_tx(user_id)
+        return SqliteLifestyleRepository._find_atom_in_dashboard(dashboard, atom_id)
 
     async def dev_reset(
         self,

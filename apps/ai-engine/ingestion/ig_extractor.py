@@ -68,6 +68,48 @@ async def extract_video_multimodal(
 
     if mock_ai:
         ocr_sample = await extract_keyframes_ocr([], adapter, hint_url=canonical_url)
+        url_low = canonical_url.lower()
+        if "multitip" in url_low:
+            return ExtractedMediaBundle(
+                canonical_url=canonical_url,
+                url_hash=url_hash,
+                source_type=source_type,
+                transcript_text=(
+                    "Three science-backed morning upgrades: "
+                    "(1) Drink 500ml water with electrolytes upon waking, "
+                    "(2) Do 2 minutes of doorframe dead hangs during morning ramp, "
+                    "(3) Write your single MIT on an index card before opening Slack."
+                ),
+                ocr_text="[OCR] 1. 500ml Water | 2. 2m Dead Hang | 3. Single MIT Card",
+                caption_text="",
+                extraction_tier=1,
+            )
+        if "duplicatehydration" in url_low:
+            return ExtractedMediaBundle(
+                canonical_url=canonical_url,
+                url_hash=url_hash,
+                source_type=source_type,
+                transcript_text=(
+                    "Drink half a liter of water with trace electrolytes first thing "
+                    "upon getting out of bed to rehydrate."
+                ),
+                ocr_text="",
+                caption_text="",
+                extraction_tier=1,
+            )
+        if "wakingprotein" in url_low:
+            return ExtractedMediaBundle(
+                canonical_url=canonical_url,
+                url_hash=url_hash,
+                source_type=source_type,
+                transcript_text=(
+                    "Consume 35g of whey whole-food protein within 30 minutes of waking "
+                    "at 07:00 AM to stimulate muscle protein synthesis."
+                ),
+                ocr_text="",
+                caption_text="",
+                extraction_tier=1,
+            )
         if source_type == "instagram_reel":
             return ExtractedMediaBundle(
                 canonical_url=canonical_url,

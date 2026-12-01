@@ -60,7 +60,7 @@ def test_ssrf_and_scheme_firewall_blocks_unsafe_urls(malicious_url: str) -> None
 def _build_async_test_app() -> tuple[httpx.ASGITransport, IngestionOrchestrator]:
     settings = Settings(MOCK_AI=True, USE_REDIS_QUEUE=False)
     repo = SqliteLifestyleRepository(db_path=":memory:")
-    orchestrator = IngestionOrchestrator(settings=settings)
+    orchestrator = IngestionOrchestrator(settings=settings, lifestyle_repo=repo)
     app = create_app()
     app.dependency_overrides[get_settings] = lambda: settings
     app.dependency_overrides[get_lifestyle_repository] = lambda: repo

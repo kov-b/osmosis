@@ -165,7 +165,7 @@ async def dev_reset_state(
         )
     from api.ingestion_routes import get_ingestion_orchestrator
 
-    get_ingestion_orchestrator(cfg).reset_for_tests()
+    get_ingestion_orchestrator(cfg, repo).reset_for_tests()
     try:
         return await repo.dev_reset(user_id, payload.seed_atoms)
     except InvalidDomainInputError as exc:

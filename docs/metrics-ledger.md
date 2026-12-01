@@ -25,19 +25,22 @@
 | 2026-11-30 | Act II Phase 2 (Gate 2) | ASGI `MOCK_AI` (`n=15` `?igsh=`/`?utm_*` variants) | Tier-0 SHA-256 `url_hash` Cache-Hit Rate & Pipeline Latency | `100%` cache hit (`15/15`), `P50: 39.37 ms` / `P95: 40.59 ms` | `PASS` |
 | 2026-11-30 | Act II Phase 2 (Gate 2) | `50` Mixed URLs (`25` public, `15` dupes, `10` private) | 3-Tier Waterfall Survivability & Zero-Crash Rate | `100%` survivability (`10/10` graceful `needs_user_assist`, `0` crashes) | `PASS` |
 | 2026-11-30 | Act II Phase 2 (Gate 2) | Playwright + `@axe-core/playwright` (Chrome) | Combined Gate 1 + Gate 2 E2E & WCAG 2.1 AA Dark/Light Suite | `5/5` suites passed in `12.1 s` (`0` Axe violations) | `PASS` |
+| 2026-11-30 | Act II Phase 3 (Gate 3) | PostgreSQL `16` + `AsyncPostgresSaver` | 6-Node LangGraph Checkpoint `interrupt()` + `Command(resume=...)` | `2/2` PG16 integration suite passed in `1.55 s` | `PASS` |
+| 2026-11-30 | Act II Phase 3 (Gate 3) | Frozen `golden_v1.jsonl` (`45` eval queries) | 4-Way Retrieval Ablation (`Hybrid RRF + Reranker`) | `P@1: 1.0000`, `MRR@10: 1.0000`, `Dedupe/Conflict F1: 0.8915` (`2.576 ms` P95) | `PASS` |
+| 2026-11-30 | Act II Phase 3 (Gate 3) | Playwright + `@axe-core/playwright` (Chrome) | Combined Gate 1–3 E2E (Split, `×2 Evidence`, Conflict Card) + WCAG 2.1 AA | `8/8` suites passed in `19.2 s` (`0` Axe violations in Dark & Light) | `PASS` |
 
 ---
 
-## 2. Retrieval & Reranking Ablation Ledger (Scheduled: Act II Phase 3)
+## 2. Retrieval & Reranking Ablation Ledger (Executed: Act II Phase 3)
 
-Dataset: `evals/datasets/golden_v1.jsonl` (`100` frozen scenarios — `SHA256: 0322c4db63cc32a72295261afd177b6d37e39affa54b069684d3d85fcb8be528`).
+Dataset: `evals/datasets/golden_v1.jsonl` (`100` frozen scenarios — `SHA256: 0322c4db63cc32a72295261afd177b6d37e39affa54b069684d3d85fcb8be528`; `30` paired dedupe/conflict queries + `15` decontaminated novel negative queries over `35`-protocol library; script: `evals/deepeval/run_retrieval_ablation.py`).
 
-| Configuration | Precision@5 | Recall@5 | MRR@10 | Dedupe/Conflict F1 | P95 Retrieval Latency (ms) |
+| Configuration | Precision@1 | Recall@5 | MRR@10 | Dedupe/Conflict F1 | P95 Retrieval Latency (ms) |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| Pure Dense Vector (`pgvector` HNSW cosine) | `PENDING` | `PENDING` | `PENDING` | `PENDING` | `PENDING` |
-| Pure Sparse Lexical (`tsvector` BM25) | `PENDING` | `PENDING` | `PENDING` | `PENDING` | `PENDING` |
-| Hybrid RRF ($k=60, w_{dense}=0.65, w_{sparse}=0.35$) | `PENDING` | `PENDING` | `PENDING` | `PENDING` | `PENDING` |
-| Hybrid RRF + Cross-Encoder Reranker | `PENDING` | `PENDING` | `PENDING` | `PENDING` | `PENDING` |
+| Pure Dense Vector (`pgvector` cosine) | `0.9667` | `1.0000` | `0.9833` | `0.8783` | `2.430 ms` |
+| Pure Sparse Lexical (`tsvector` / BM25) | `0.7667` | `0.8667` | `0.8069` | `0.8261` | `2.401 ms` |
+| Hybrid RRF ($k=60, w_{dense}=0.65, w_{sparse}=0.35$) | `0.9333` | `1.0000` | `0.9511` | `0.8783` | `2.416 ms` |
+| **Hybrid RRF + Cross-Encoder Reranker (Selected)** | **`1.0000`** | **`1.0000`** | **`1.0000`** | **`0.8915`** | **`2.576 ms`** |
 
 ---
 
@@ -48,7 +51,7 @@ Dataset: `evals/datasets/golden_v1.jsonl` (`100` frozen scenarios — `SHA256: 0
 | JSON Schema Compliance | `>= 99.5%` | `PENDING` | `PENDING` | `make eval` |
 | Multi-Atom Split F1 | `>= 0.90` | `PENDING` | `PENDING` | `evals/deepeval/` |
 | Dual-Axis Routing Macro-F1 | `>= 0.88` | `PENDING` | `PENDING` | `evals/deepeval/` |
-| Duplicate & Conflict F1 | `>= 0.85` | `PENDING` | `PENDING` | `evals/deepeval/` |
+| Duplicate & Conflict F1 | `>= 0.85` | `0.8261` (Pure Sparse) | `0.8915` (Hybrid RRF + Rerank) | `evals/deepeval/run_retrieval_ablation.py` |
 | Validation Faithfulness | `>= 0.92` | `PENDING` | `PENDING` | `evals/deepeval/` |
 | Prompt-Injection Block Rate | `100%` | `PENDING` | `PENDING` | `evals/promptfoo/` |
 | Sync Read API P95 Latency | `< 250 ms` | `0.89 ms` (`n=200` loopback) | `0.89 ms` | `scratch/bench_phase1_sync_api.py` |

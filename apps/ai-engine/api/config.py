@@ -74,6 +74,7 @@ class Settings(BaseSettings):
         validation_alias="USE_REDIS_QUEUE",
     )
     groq_api_key: str = Field(default="", validation_alias="GROQ_API_KEY")
+    cohere_api_key: str = Field(default="", validation_alias="COHERE_API_KEY")
 
     @property
     def parsed_cors_origins(self) -> list[str]:
