@@ -53,6 +53,19 @@ class Settings(BaseSettings):
     )
     llm_max_retries: int = Field(default=2, ge=0, le=5, validation_alias="LLM_MAX_RETRIES")
 
+    database_url: str = Field(
+        default="postgresql+psycopg://postgres:postgres@127.0.0.1:5432/osmosis",
+        validation_alias="DATABASE_URL",
+    )
+    use_postgres_storage: bool = Field(
+        default=False,
+        validation_alias="USE_POSTGRES_STORAGE",
+    )
+    sqlite_db_path: str = Field(
+        default=".local_osmosis.sqlite3",
+        validation_alias="SQLITE_DB_PATH",
+    )
+
     @property
     def parsed_cors_origins(self) -> list[str]:
         """Return clean list of allowed CORS origins."""

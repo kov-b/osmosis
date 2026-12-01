@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ConfigDict, Field
 
 from api.config import Settings, get_settings
+from api.lifestyle_routes import router as lifestyle_router
 from llm.adapter import AdapterConfigurationError, LLMAdapter, LLMRequest, LLMResponse
 
 SettingsDep = Annotated[Settings, Depends(get_settings)]
@@ -49,9 +50,11 @@ def create_app() -> FastAPI:
         CORSMiddleware,
         allow_origins=settings.parsed_cors_origins,
         allow_credentials=True,
-        allow_methods=["GET", "POST", "OPTIONS"],
+        allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=["*"],
     )
+
+    app.include_router(lifestyle_router)
 
     @app.get("/health", response_model=HealthResponse, tags=["system"])
     async def health(cfg: SettingsDep) -> HealthResponse:

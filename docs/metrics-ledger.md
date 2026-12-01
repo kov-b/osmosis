@@ -17,6 +17,10 @@
 | 2026-11-30 | Act I Gate 0 | `evals/datasets/golden_v1.jsonl` | Frozen `100`-Scenario Golden Dataset Integrity & SHA-256 Lock | `100` scenarios (`25/25/20/15/15`), `SHA256: 0322c4db63cc...e528` | `FROZEN` |
 | 2026-11-30 | Act I Gate 0 | `gitleaks 8.30.1` | Full Repository Secret Scan (`make secret-scan`) | `198 ms` (`369.42 KB` scanned, `0` leaks) | `PASS` |
 | 2026-11-30 | Act I Gate 0 | Live Two-Process Boot (`:8000` + `:3000`) | `dev-lite` Live HTTP Readiness (`uvicorn` + `next dev`) | API `/health`: `17.09 ms` (`200`), Web `/`: `19.91 ms` (`200`) | `PASS` |
+| 2026-11-30 | Act II Phase 1 (Gate 1) | Live Loopback HTTP (`n=200` reqs, `12` seeded atoms) | Sync `GET /v1/lifestyle/dashboard` Latency | `P50: 0.77 ms` / `P95: 0.89 ms` / `P99: 1.01 ms` (Target `< 250 ms`) | `PASS` |
+| 2026-11-30 | Act II Phase 1 (Gate 1) | Live Loopback HTTP (`n=100` reqs) | Sync `POST /v1/lifestyle/atoms/{id}/check-in` EMA Latency | `P50: 1.18 ms` / `P95: 1.51 ms` | `PASS` |
+| 2026-11-30 | Act II Phase 1 (Gate 1) | Playwright + `@axe-core/playwright` (Chrome) | Gate 1 E2E (Capture, Incubator Overflow, Swap, Graduation) + WCAG 2.1 AA Dark/Light | `3/3` suites passed in `9.9 s` (`0` Axe violations in Dark & Light) | `PASS` |
+| 2026-11-30 | Act II Phase 1 (Gate 1) | Next.js `15.5.29` Production Bundle | Full Phase 1 Workspace Client Bundle (`apps/web`) | `6.12 kB` route (`109 kB` First Load JS) | `PASS` |
 
 ---
 
@@ -43,6 +47,6 @@ Dataset: `evals/datasets/golden_v1.jsonl` (`100` frozen scenarios — `SHA256: 0
 | Duplicate & Conflict F1 | `>= 0.85` | `PENDING` | `PENDING` | `evals/deepeval/` |
 | Validation Faithfulness | `>= 0.92` | `PENDING` | `PENDING` | `evals/deepeval/` |
 | Prompt-Injection Block Rate | `100%` | `PENDING` | `PENDING` | `evals/promptfoo/` |
-| Sync Read API P95 Latency | `< 250 ms` | `PENDING` | `PENDING` | `k6` load suite |
+| Sync Read API P95 Latency | `< 250 ms` | `0.89 ms` (`n=200` loopback) | `0.89 ms` | `scratch/bench_phase1_sync_api.py` |
 | Async Extraction+Compile P95 | `<= 12.0 s` | `PENDING` | `PENDING` | Langfuse traces |
 | Mean Cost per Capture (`Gemini 4 Carbon`) | `<= $0.004` | `PENDING` | `PENDING` | Langfuse cost ledger |

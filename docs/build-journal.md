@@ -84,3 +84,34 @@ Completing all remaining Act I Pre-Production (Gate 0) deliverables: authoring `
 ### Next Steps — Ready for Act II: Production (Phase 1: Core Lifestyle Engine & Accessible UI)
 - Write `specs/02-phase1-core-lifestyle-engine.md` before writing Phase 1 code.
 - Implement Forgiving Automaticity EMA math ($A_t = A_{t-1} + 0.045(1 - A_{t-1})$ on completion; $A_t = \max(0, A_{t-1}(1 - 0.025))$ on miss; graduation at $A_t \ge 0.80$), Slot Capacity Governor (`max 3–4` active, overflow to Incubator Queue), Today's Flow circadian timeline, Life Taxonomy Bento Explorer, Habit Swap modal, and Playwright E2E + WCAG 2.1 AA verification (`Gate 1`).
+
+---
+
+## Session 003 — 2026-11-30: Act II Phase 1 — Core Lifestyle Engine & Accessible UI
+
+### Current Focus
+Building Phase 1 on branch `feat/phase-1-core-lifestyle-engine`: Forgiving Automaticity EMA math, Slot Capacity Governor (`max 3–4` active + Incubator Queue overflow), Habit Swap & Graduation promotion workflows, Today's Flow circadian timeline + Life Taxonomy Bento Explorer UI (Dark & Light WCAG 2.1 AA), Playwright E2E + Axe contrast verification, and sync API P95 latency benchmarking.
+
+### Completed Actions & Decisions
+1. **[20:56 EST] Feature Branch & Spec-First Contract (`specs/02-phase1-core-lifestyle-engine.md`)**
+   - Checked out `feat/phase-1-core-lifestyle-engine` per Conventional Branching protocol.
+   - Authored `specs/02-phase1-core-lifestyle-engine.md` specifying exact EMA equations, Slot Capacity Governor rules, sync REST contracts, dual-storage repository parity (`PostgresLifestyleRepository` with RLS + zero-daemon `SqliteLifestyleRepository` for thin-client `dev-lite`), and Gate 1 automated verifiers.
+2. **[21:03 EST] Phase 1 Backend Engine: EMA Math, Slot Capacity Governor & Dual-Storage Sync API**
+   - Implemented `apps/ai-engine/lifestyle/automaticity.py` ($A_t = A_{t-1} + 0.045(1 - A_{t-1})$ on completion; $A_t = \max(0, A_{t-1}(1 - 0.025))$ on miss; graduation to `second_nature` at $A_t \ge 0.80$, proven mathematically to graduate on day `35` from `0.0`).
+   - Implemented `apps/ai-engine/lifestyle/governor.py`, `apps/ai-engine/lifestyle/schemas.py`, `apps/ai-engine/db/lifestyle_repo.py` (`SqliteLifestyleRepository` + `PostgresLifestyleRepository`), and `apps/ai-engine/api/lifestyle_routes.py`.
+   - Verified `17` unit & API contract tests (`0.90 s`), `mypy --strict` (`30` source files), `ruff check` (`0` errors), and live `PostgresLifestyleRepository` RLS parity (`tests/test_db_rls_and_seeds.py`, `2/2` in `1.39 s`).
+3. **[21:08 EST] Accessible Next.js UI (`apps/web/`)**
+   - Built `LifestyleWorkspace.tsx` (Today's Flow `8`-slot circadian timeline, KPI strip, Incubator Queue panel, Graduation Promotion Banner, `⌘K` shortcut, Dark/Light theme switcher), `TaxonomyBentoExplorer.tsx` (`11` seeded life domains with validation-lens badges), `ManualCaptureModal.tsx`, and `HabitSwapModal.tsx`.
+   - Engineered semantic Dark & Light CSS custom properties in `app/globals.css` (`#047857` primary CTAs at `5.48:1` contrast; `> 7:1` domain/status pills).
+4. **[21:15 EST] Gate 1 Verification: Playwright E2E + Axe WCAG 2.1 AA + Sync API Latency**
+   - Added `apps/web/playwright.config.ts` and `apps/web/tests/e2e/phase1-lifestyle.spec.ts`.
+   - First Axe scan caught `WCAG 2.1 SC 2.5.3` (`label-content-name-mismatch`) on `Theme:` and `Cap:` buttons; fixed accessible names to prefix visible text verbatim and re-ran: **`3/3` Playwright E2E + Dark/Light WCAG 2.1 AA suites passed in `9.9 s` (`0` Axe violations)**.
+   - Benchmarked live HTTP sync read/write latency (`n=200` `GET /v1/lifestyle/dashboard` → `P50: 0.77 ms`, `P95: 0.89 ms`; `n=100` `POST check-in` → `P50: 1.18 ms`, `P95: 1.51 ms`), logged in `docs/metrics-ledger.md`.
+
+### Blockers / Issues Encountered
+- Initial `uv run` inside sandbox attempted to rebuild editable metadata after adding `"lifestyle"` to `pyproject.toml` packages; resolved via `uv sync`.
+- `@axe-core/playwright` flagged `label-content-name-mismatch` (`WCAG 2.5.3`) where `aria-label` omitted visible button text (`Theme: Dark`, `Cap: 3`); resolved cleanly and verified `0` violations across Dark Flow, Dark Modal, Light Flow, and Light Taxonomy Bento views.
+
+### Next Steps — Ready for Act II: Phase 2 (Multimodal Social Link Ingestion Pipeline)
+- Write `specs/03-phase2-multimodal-ingestion.md` and `ADR-004` (3-tier extraction waterfall & anti-scraping resilience).
+- Build URL canonicalizer (`?igsh=`, `?utm_*` stripping + SHA-256 `url_hash` 30-day cache), async job orchestration + SSE live stage stream (`/v1/jobs/{id}/stream`), X/Twitter + IG/YouTube extractors (Whisper ASR + **Gemini 4 Carbon** Vision OCR via `LLMAdapter`), and Tier-2 `needs_user_assist` fallback dropzone (`Gate 2`).

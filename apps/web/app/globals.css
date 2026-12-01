@@ -1,1 +1,113 @@
 @import "tailwindcss";
+
+:root,
+[data-theme="dark"] {
+  --bg-page: #090d16;
+  --bg-card: #111827;
+  --bg-subtle: #1e293b;
+  --bg-overlay: rgba(2, 6, 23, 0.82);
+  --border-card: #334155;
+  --border-focus: #34d399;
+  --text-primary: #f8fafc;
+  --text-secondary: #cbd5e1;
+  --btn-primary-bg: #047857;
+  --btn-primary-bg-hover: #065f46;
+  --btn-primary-fg: #ffffff;
+  --btn-secondary-bg: #1e293b;
+  --btn-secondary-fg: #f8fafc;
+  --badge-emerald-bg: #064e3b;
+  --badge-emerald-fg: #a7f3d0;
+  --badge-amber-bg: #451a03;
+  --badge-amber-fg: #fde68a;
+  --badge-indigo-bg: #1e1b4b;
+  --badge-indigo-fg: #c7d2fe;
+  --progress-track: #334155;
+  --progress-fill: #10b981;
+}
+
+[data-theme="light"] {
+  --bg-page: #f8fafc;
+  --bg-card: #ffffff;
+  --bg-subtle: #f1f5f9;
+  --bg-overlay: rgba(15, 23, 42, 0.6);
+  --border-card: #94a3b8;
+  --border-focus: #047857;
+  --text-primary: #0f172a;
+  --text-secondary: #334155;
+  --btn-primary-bg: #047857;
+  --btn-primary-bg-hover: #065f46;
+  --btn-primary-fg: #ffffff;
+  --btn-secondary-bg: #e2e8f0;
+  --btn-secondary-fg: #0f172a;
+  --badge-emerald-bg: #d1fae5;
+  --badge-emerald-fg: #065f46;
+  --badge-amber-bg: #fef3c7;
+  --badge-amber-fg: #78350f;
+  --badge-indigo-bg: #e0e7ff;
+  --badge-indigo-fg: #1e1b4b;
+  --progress-track: #cbd5e1;
+  --progress-fill: #047857;
+}
+
+body {
+  background-color: var(--bg-page);
+  color: var(--text-primary);
+}
+
+.osm-card {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-card);
+  color: var(--text-primary);
+}
+
+.osm-subtle {
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border-card);
+  color: var(--text-primary);
+}
+
+.osm-muted {
+  color: var(--text-secondary);
+}
+
+.osm-btn-primary {
+  background-color: var(--btn-primary-bg);
+  color: var(--btn-primary-fg);
+}
+
+.osm-btn-primary:hover {
+  background-color: var(--btn-primary-bg-hover);
+}
+
+.osm-btn-secondary {
+  background-color: var(--btn-secondary-bg);
+  color: var(--btn-secondary-fg);
+  border: 1px solid var(--border-card);
+}
+
+.osm-badge-emerald {
+  background-color: var(--badge-emerald-bg);
+  color: var(--badge-emerald-fg);
+}
+
+.osm-badge-amber {
+  background-color: var(--badge-amber-bg);
+  color: var(--badge-amber-fg);
+}
+
+.osm-badge-indigo {
+  background-color: var(--badge-indigo-bg);
+  color: var(--badge-indigo-fg);
+}
+
+.osm-input {
+  background-color: var(--bg-page);
+  color: var(--text-primary);
+  border: 1px solid var(--border-card);
+}
+
+.osm-input:focus-visible,
+button:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}

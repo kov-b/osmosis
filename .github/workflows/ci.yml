@@ -117,3 +117,18 @@ jobs:
 
       - name: Production Next.js Build
         run: npm run build
+
+      - name: Install uv for E2E FastAPI server
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+
+      - name: Sync AI Engine for Playwright E2E
+        working-directory: apps/ai-engine
+        run: uv sync --frozen --dev
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Playwright E2E & WCAG 2.1 AA Contrast Gate
+        run: npm run test:e2e
