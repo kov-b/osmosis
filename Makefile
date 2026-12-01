@@ -1,4 +1,4 @@
-.PHONY: help setup dev-lite dev-api dev-web migrate seed lint format typecheck test eval secret-scan build-web ci deploy
+.PHONY: help setup dev-lite dev-api dev-web migrate seed lint format typecheck test test-e2e eval secret-scan build-web ci deploy
 
 SHELL := /bin/bash
 AI_DIR := apps/ai-engine
@@ -48,6 +48,9 @@ typecheck: ## Run strict static type checks across Python and TypeScript
 test: ## Run deterministic backend pytest suite (MOCK_AI=true) and web unit checks
 	cd $(AI_DIR) && MOCK_AI=true uv run pytest -v
 	cd $(WEB_DIR) && npm test
+
+test-e2e: ## Run Playwright E2E and Axe WCAG 2.1 AA Dark/Light contrast suite
+	cd $(WEB_DIR) && npm run test:e2e
 
 eval: ## Verify frozen 100-case golden_v1.jsonl integrity, dual-axis coverage, and smoke gate
 	cd $(AI_DIR) && MOCK_AI=true uv run pytest tests/test_golden_dataset.py tests/test_adapter.py -v

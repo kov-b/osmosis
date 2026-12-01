@@ -16,9 +16,11 @@ from alembic.config import Config
 from sqlalchemy import select, text
 from sqlalchemy.exc import ProgrammingError
 
+from db.lifestyle_repo import PostgresLifestyleRepository
 from db.models import ActionEvent, KnowledgeAtom, LifestyleSlot, RawCapture, TaxonomyNode
 from db.seeds import SEEDED_CIRCADIAN_SLOTS, SEEDED_DOMAINS, seed_all
 from db.session import build_async_engine, build_session_factory, rls_user_session
+from lifestyle.schemas import ManualCaptureRequest
 
 
 def _find_pg_bin(binary_name: str) -> str | None:
@@ -326,3 +328,41 @@ async def test_alembic_migration_idempotent_seeds_and_rls_isolation(
     # 4. Verify clean Alembic downgrade and re-upgrade path
     command.downgrade(alembic_cfg, "base")
     command.upgrade(alembic_cfg, "head")
+
+    # 5. Verify PostgresLifestyleRepository end-to-end under non-superuser RLS
+    admin_engine_post = build_async_engine(admin_url)
+    try:
+        async with admin_engine_post.begin() as conn:
+            await conn.execute(text("GRANT USAGE ON SCHEMA public TO osmosis_app_rls"))
+            await conn.execute(
+                text(
+                    "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public "
+                    "TO osmosis_app_rls"
+                )
+            )
+        await seed_all(admin_url)
+    finally:
+        await admin_engine_post.dispose()
+
+    pg_repo = PostgresLifestyleRepository(rls_url)
+    try:
+        tenant_1 = uuid.uuid4()
+        tenant_2 = uuid.uuid4()
+        created = await pg_repo.create_manual_capture(
+            tenant_1,
+            ManualCaptureRequest(
+                title="PG16 RLS Verified Habit",
+                claim_summary="Verified through PostgresLifestyleRepository under RLS.",
+                domain_slug="sleep-circadian",
+                slot_key="upon_waking",
+                primitive_type="micro_habit",
+            ),
+        )
+        assert created.atom.status == "active"
+        checkin = await pg_repo.check_in_atom(tenant_1, created.atom.id, completed=True)
+        assert checkin.new_automaticity == 0.045
+
+        dash_t2 = await pg_repo.get_dashboard(tenant_2)
+        assert dash_t2.stats.total_active_habits == 0
+    finally:
+        await pg_repo.close()

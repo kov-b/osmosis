@@ -3,9 +3,9 @@ import type { ReactNode } from "react";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Osmosis — Pre-Production Harness (Act I)",
+  title: "Osmosis — Circadian Routine & Lifestyle Compiler",
   description:
-    "Knowledge-to-Lifestyle Compiler — Act I Pre-Production Skeleton & Verification Harness",
+    "Dual-axis circadian routine compiler governed by cognitive load budgets and forgiving automaticity EMA.",
 };
 
 export default function RootLayout({
@@ -14,10 +14,8 @@ export default function RootLayout({
   children: ReactNode;
 }>) {
   return (
-    <html lang="en">
-      <body className="min-h-screen bg-slate-950 text-slate-50 antialiased">
-        {children}
-      </body>
+    <html lang="en" data-theme="dark">
+      <body className="min-h-screen antialiased">{children}</body>
     </html>
   );
 }

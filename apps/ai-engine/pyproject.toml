@@ -34,6 +34,7 @@ dev = [
 packages = [
     "api",
     "llm",
+    "lifestyle",
     "ingestion",
     "graph",
     "retrieval",

@@ -40,3 +40,18 @@ Implementing Act I Gate 0 database foundations (`Alembic 001`, `pgvector`, `tsve
 1. **Explicit `NOSUPERUSER NOBYPASSRLS` Verification Role:** `tests/test_db_rls_and_seeds.py` provisions an explicit `osmosis_app_rls` (`NOSUPERUSER NOBYPASSRLS`) role and proves both read isolation (`User B` sees `0` rows across all 4 tables) and write-spoof rejection (`WITH CHECK` raises `ProgrammingError` when `User B` attempts to insert a row stamped with `User A`'s `user_id`).
 2. **Dual-Tier DB Verification:** Split `tests/test_db_rls_and_seeds.py` into (a) an always-on offline DDL invariant check (`vector`, `hnsw`, `gin`, `ENABLE/FORCE ROW LEVEL SECURITY` across all 4 tables) that executes in `<100 ms` inside any restricted sandbox, and (b) full live PostgreSQL 16 + `pgvector` execution locally and via `pgvector/pgvector:pg16` in GitHub Actions CI.
 3. **Cryptographic Golden Dataset Lock:** Locked `evals/datasets/golden_v1.jsonl` (`100` scenarios covering all `11` domains and all `8` circadian slots) behind a SHA-256 assertion (`0322c4db63cc32a72295261afd177b6d37e39affa54b069684d3d85fcb8be528`) in `tests/test_golden_dataset.py` so future prompt-tuning sessions cannot silently edit benchmark expectations.
+
+---
+
+## Entry 003 — 2026-11-30: WCAG 2.1 SC 2.5.3 (`label-content-name-mismatch`) & Dual-Theme Contrast Engineering
+
+### Context
+Running `@axe-core/playwright` (`wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`) across Today's Flow, Manual Capture Modal, and Life Taxonomy Bento Explorer in both Dark Mode and Light Mode (`Gate 1`).
+
+### Root Cause / Risk Identified
+1. **Voice-Control Label Mismatch (`WCAG 2.1 SC 2.5.3`):** On the first Playwright Axe scan, color contrast had `0` violations, but Axe flagged `label-content-name-mismatch` (`serious` impact) on buttons whose visible text (`"Theme: Dark"`, `"Cap: 3"`) was not a substring of their `aria-label` (`"Switch to light theme"`, `"Toggle max active capacity for Upon Waking"`). Speech-input / voice-control users speak the visible text on screen; overriding it with a disjoint `aria-label` breaks voice navigation.
+2. **Emerald Accent Contrast Trap:** Standard Tailwind `emerald-500` (`#10b981`) with white `#ffffff` text yields only `2.54:1` contrast (failing WCAG AA `4.5:1`).
+
+### Engineering Resolution
+1. **Accessible Name Substring Discipline:** Updated all interactive button `aria-label` attributes so the visible label appears verbatim at the start of the accessible name (e.g., `aria-label="Cap: 3 (Upon Waking capacity)"`, `aria-label="Theme: Dark (switch theme)"`, `aria-label="Complete Morning Sunlight Anchor"`).
+2. **Semantic CSS Theme Variables (`globals.css`):** Engineered explicit `[data-theme="dark"]` and `[data-theme="light"]` CSS custom properties using `#047857` (`emerald-700`) for primary white-text CTAs (`5.48:1` contrast) and paired `#064e3b`/`#a7f3d0` (dark) and `#d1fae5`/`#065f46` (light) for status pills (`> 7:1` contrast), achieving `0` Axe violations across all four theme/view permutations.

@@ -1,0 +1,107 @@
+export type PrimitiveType =
+  | "micro_habit"
+  | "contextual_rule"
+  | "experiment"
+  | "mental_model";
+
+export type ValidationLens = "empirical" | "technical" | "traditional";
+
+export type AtomStatus =
+  | "pending_triage"
+  | "active"
+  | "incubator"
+  | "second_nature"
+  | "archived"
+  | "rejected";
+
+export interface AtomItem {
+  readonly id: string;
+  readonly title: string;
+  readonly claim_summary: string;
+  readonly anchor_cue: string | null;
+  readonly primitive_type: PrimitiveType;
+  readonly status: AtomStatus;
+  readonly domain_slug: string;
+  readonly domain_name: string;
+  readonly validation_lens: ValidationLens;
+  readonly slot_key: string | null;
+  readonly slot_label: string | null;
+  readonly safety_caveat: string | null;
+  readonly hype_flagged: boolean;
+  readonly evidence_count: number;
+  readonly automaticity_score: number;
+  readonly created_at: string;
+}
+
+export interface LifestyleSlotItem {
+  readonly id: string;
+  readonly slot_key: string;
+  readonly label: string;
+  readonly zeitgeber_cue: string;
+  readonly default_window: string;
+  readonly max_active_capacity: number;
+  readonly active_count: number;
+  readonly sort_order: number;
+  readonly active_atoms: AtomItem[];
+  readonly second_nature_atoms: AtomItem[];
+}
+
+export interface DomainSummaryItem {
+  readonly id: string;
+  readonly slug: string;
+  readonly name: string;
+  readonly validation_lens: ValidationLens;
+  readonly description: string;
+  readonly sort_order: number;
+  readonly active_count: number;
+  readonly incubator_count: number;
+  readonly second_nature_count: number;
+  readonly mental_model_count: number;
+  readonly atoms: AtomItem[];
+}
+
+export interface DashboardStats {
+  readonly total_active_habits: number;
+  readonly total_incubator_items: number;
+  readonly total_second_nature: number;
+  readonly total_mental_models: number;
+  readonly mean_active_automaticity: number;
+}
+
+export interface DashboardData {
+  readonly user_id: string;
+  readonly slots: LifestyleSlotItem[];
+  readonly incubator_queue: AtomItem[];
+  readonly domains: DomainSummaryItem[];
+  readonly stats: DashboardStats;
+}
+
+export interface ManualCapturePayload {
+  readonly title: string;
+  readonly claim_summary: string;
+  readonly anchor_cue?: string;
+  readonly domain_slug: string;
+  readonly slot_key: string;
+  readonly primitive_type: PrimitiveType;
+}
+
+export interface ManualCaptureResult {
+  readonly capture_id: string;
+  readonly atom: AtomItem;
+  readonly overflow_routed: boolean;
+  readonly placement_reason: string;
+}
+
+export interface CheckInResult {
+  readonly atom: AtomItem;
+  readonly previous_automaticity: number;
+  readonly new_automaticity: number;
+  readonly delta: number;
+  readonly graduated: boolean;
+  readonly promotion_candidate: AtomItem | null;
+}
+
+export interface SwapResult {
+  readonly demoted_atom: AtomItem;
+  readonly promoted_atom: AtomItem;
+}
