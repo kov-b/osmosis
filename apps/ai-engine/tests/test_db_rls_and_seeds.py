@@ -16,10 +16,12 @@ from alembic.config import Config
 from sqlalchemy import select, text
 from sqlalchemy.exc import ProgrammingError
 
+from api.config import Settings
 from db.lifestyle_repo import PostgresLifestyleRepository
 from db.models import ActionEvent, KnowledgeAtom, LifestyleSlot, RawCapture, TaxonomyNode
 from db.seeds import SEEDED_CIRCADIAN_SLOTS, SEEDED_DOMAINS, seed_all
 from db.session import build_async_engine, build_session_factory, rls_user_session
+from graph.compiler import LangGraphLifestyleCompiler
 from lifestyle.schemas import ManualCaptureRequest
 
 
@@ -364,5 +366,33 @@ async def test_alembic_migration_idempotent_seeds_and_rls_isolation(
 
         dash_t2 = await pg_repo.get_dashboard(tenant_2)
         assert dash_t2.stats.total_active_habits == 0
+
+        # 6. Verify LangGraph 6-Node DAG backed by real PostgreSQL AsyncPostgresSaver
+        from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
+
+        pg_conn_uri = admin_url.replace("postgresql+psycopg://", "postgresql://", 1)
+        async with AsyncPostgresSaver.from_conn_string(pg_conn_uri) as pg_saver:
+            await pg_saver.setup()
+            pg_compiler = LangGraphLifestyleCompiler(
+                settings=Settings(MOCK_AI=True),
+                lifestyle_repo=pg_repo,
+                checkpointer=pg_saver,
+            )
+            tid = f"pg_thread_{uuid.uuid4().hex[:10]}"
+            paused = await pg_compiler.compile_until_interrupt(
+                thread_id=tid,
+                user_id=tenant_1,
+                source_url="https://instagram.com/reel/pgcheck",
+                source_type="instagram_reel",
+                untrusted_raw_text="Step outdoors for 10m morning sunlight upon waking.",
+            )
+            assert len(paused["slotted_proposals"]) == 1
+            assert await pg_compiler.get_checkpoint_next_nodes(tid) == ("node_6_hitl_interrupt",)
+            resumed = await pg_compiler.resume_from_interrupt(
+                thread_id=tid,
+                decision_payload={"action": "approve"},
+            )
+            assert resumed["triage_resolution"] == {"action": "approve"}
+            assert await pg_compiler.get_checkpoint_next_nodes(tid) == ()
     finally:
         await pg_repo.close()

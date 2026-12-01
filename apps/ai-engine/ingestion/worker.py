@@ -22,9 +22,11 @@ async def enqueue_arq_ingestion_job(redis_url: str, job_id: uuid.UUID) -> None:
 async def arq_run_ingestion_job(ctx: dict[str, Any], job_id_str: str) -> None:
     """ARQ worker entrypoint executing Tier 0 -> Tier 1 -> Tier 2 extraction."""
     from api.ingestion_routes import get_ingestion_orchestrator
+    from api.lifestyle_routes import get_lifestyle_repository
 
     settings = get_settings()
-    orchestrator = get_ingestion_orchestrator(settings)
+    repo = get_lifestyle_repository(settings)
+    orchestrator = get_ingestion_orchestrator(settings, repo)
     await orchestrator.process_job_by_id(uuid.UUID(job_id_str))
 
 

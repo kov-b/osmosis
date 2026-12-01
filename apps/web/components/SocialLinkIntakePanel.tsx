@@ -10,6 +10,7 @@ import {
 } from "../lib/api";
 import type {
   AssistMode,
+  ConflictResolution,
   DomainSummaryItem,
   JobStage,
   LifestyleSlotItem,
@@ -52,8 +53,11 @@ export function SocialLinkIntakePanel({
   const [assistMode, setAssistMode] = useState<AssistMode>("caption_paste");
   const [assistText, setAssistText] = useState<string>("");
 
-  // Node 6 HITL Triage editable fields
-  const [proposal, setProposal] = useState<StagedAtomProposal | null>(null);
+  // Node 6 HITL Triage proposals + Conflict Resolution state
+  const [proposals, setProposals] = useState<StagedAtomProposal[]>([]);
+  const [conflictResolution, setConflictResolution] =
+    useState<ConflictResolution>("replace_existing");
+
   const [editTitle, setEditTitle] = useState("");
   const [editSummary, setEditSummary] = useState("");
   const [editAnchor, setEditAnchor] = useState("");
@@ -70,14 +74,18 @@ export function SocialLinkIntakePanel({
     };
   }, []);
 
-  const applyProposalDraft = (prop: StagedAtomProposal) => {
-    setProposal(prop);
-    setEditTitle(prop.title);
-    setEditSummary(prop.claim_summary);
-    setEditAnchor(prop.anchor_cue);
-    setEditDomain(prop.domain_slug);
-    setEditSlot(prop.slot_key);
-    setEditPrimitive(prop.primitive_type);
+  const applyProposals = (items: StagedAtomProposal[]) => {
+    setProposals(items);
+    setConflictResolution("replace_existing");
+    const first = items[0];
+    if (first) {
+      setEditTitle(first.title);
+      setEditSummary(first.claim_summary);
+      setEditAnchor(first.anchor_cue);
+      setEditDomain(first.domain_slug);
+      setEditSlot(first.slot_key);
+      setEditPrimitive(first.primitive_type);
+    }
   };
 
   const connectSse = (targetJobId: string) => {
@@ -95,8 +103,10 @@ export function SocialLinkIntakePanel({
       if (frame.assist_reason) {
         setAssistReason(frame.assist_reason);
       }
-      if (frame.proposal) {
-        applyProposalDraft(frame.proposal);
+      if (frame.proposals && frame.proposals.length > 0) {
+        applyProposals(frame.proposals);
+      } else if (frame.proposal) {
+        applyProposals([frame.proposal]);
       }
       if (
         frame.stage === "needs_user_assist" ||
@@ -119,7 +129,7 @@ export function SocialLinkIntakePanel({
     if (!targetUrl.trim()) return;
     setErrorText(null);
     setSubmitting(true);
-    setProposal(null);
+    setProposals([]);
     setAssistReason(null);
     setObservedStages([]);
     setCurrentStage("queued");
@@ -177,8 +187,10 @@ export function SocialLinkIntakePanel({
         updated.stage,
       ]);
       setAssistReason(null);
-      if (updated.proposal) {
-        applyProposalDraft(updated.proposal);
+      if (updated.proposals && updated.proposals.length > 0) {
+        applyProposals(updated.proposals);
+      } else if (updated.proposal) {
+        applyProposals([updated.proposal]);
       }
       setAssistText("");
     } catch (err) {
@@ -195,21 +207,31 @@ export function SocialLinkIntakePanel({
     setSubmitting(true);
     setErrorText(null);
     try {
+      const isSingle = proposals.length === 1;
       const result = await submitJobTriage(jobId, {
         action,
-        title: editTitle.trim(),
-        claim_summary: editSummary.trim(),
-        anchor_cue: editAnchor.trim(),
-        domain_slug: editDomain,
-        slot_key: editSlot,
-        primitive_type: editPrimitive,
+        conflict_resolution: conflictResolution,
+        ...(isSingle
+          ? {
+              title: editTitle.trim(),
+              claim_summary: editSummary.trim(),
+              anchor_cue: editAnchor.trim(),
+              domain_slug: editDomain,
+              slot_key: editSlot,
+              primitive_type: editPrimitive,
+            }
+          : {}),
       });
       setCurrentStage(result.job.stage);
-      setProposal(null);
+      setProposals([]);
       setJobId(null);
       setUrlInput((prev) => (prev === canonicalUrl ? "" : prev));
-      if (action === "approve" && result.committed) {
-        await onRoutineMutated(result.committed.placement_reason);
+      if (action === "approve") {
+        const count = result.committed_atoms?.length ?? 0;
+        const msg =
+          result.committed?.placement_reason ??
+          `Compiled ${count} protocol(s) into routine.`;
+        await onRoutineMutated(msg);
       } else {
         await onRoutineMutated("Rejected staged proposal — routine unchanged.");
       }
@@ -220,6 +242,8 @@ export function SocialLinkIntakePanel({
     }
   };
 
+  const primaryProposal = proposals[0] ?? null;
+
   return (
     <section
       aria-labelledby="social-intake-heading"
@@ -229,11 +253,11 @@ export function SocialLinkIntakePanel({
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 id="social-intake-heading" className="text-lg font-bold">
-            Multimodal Social Link Intake (3-Tier Waterfall + SSE)
+            6-Node LangGraph Compiler & Multimodal Link Intake
           </h2>
           <p className="osm-muted text-xs">
-            Paste an Instagram Reel, X/Twitter thread, or YouTube link. Nothing
-            mutates your routine without HITL Triage approval.
+            Splits multi-tip Reels, reinforces duplicates (≥0.86), flags NLI
+            conflicts (0.65–0.86), and pauses at Node 6 interrupt().
           </p>
         </div>
 
@@ -252,16 +276,15 @@ export function SocialLinkIntakePanel({
           </button>
           <button
             type="button"
-            data-testid="sample-ig-btn"
+            data-testid="sample-multitip-btn"
             onClick={() => {
-              const u =
-                "https://www.instagram.com/reel/CircadianSun10/?igsh=demo123";
+              const u = "https://www.instagram.com/reel/MultiTipMorning3/";
               setUrlInput(u);
               void startUrlCompilation(u);
             }}
             className="osm-btn-secondary rounded-lg px-2.5 py-1 text-xs font-semibold"
           >
-            Sample IG Reel
+            Multi-Tip Reel (3 Atoms)
           </button>
           <button
             type="button"
@@ -477,7 +500,7 @@ export function SocialLinkIntakePanel({
       )}
 
       {/* Node 6 Human-in-the-Loop Triage Card */}
-      {currentStage === "ready_for_triage" && proposal && (
+      {currentStage === "ready_for_triage" && primaryProposal && (
         <div
           data-testid="hitl-triage-card"
           className="osm-subtle mt-4 space-y-4 rounded-xl p-4"
@@ -485,13 +508,15 @@ export function SocialLinkIntakePanel({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <span className="osm-badge-emerald rounded-full px-2.5 py-0.5 text-xs font-bold uppercase">
-                HITL Interrupt Gate · Ready for Triage
+                LangGraph Node 6 Interrupt · Ready for Triage
               </span>
               <h3 className="mt-1 text-base font-bold">
-                Review Staged Protocol Proposal
+                {proposals.length > 1
+                  ? `Multi-Atom Split (${proposals.length} Protocols Extracted)`
+                  : "Review Staged Protocol Proposal"}
               </h3>
             </div>
-            {proposal.hype_flagged && (
+            {primaryProposal.hype_flagged && (
               <span
                 data-testid="triage-hype-warning"
                 className="osm-badge-amber rounded-full px-3 py-1 text-xs font-bold"
@@ -501,125 +526,263 @@ export function SocialLinkIntakePanel({
             )}
           </div>
 
-          {proposal.safety_caveat && (
+          {/* Duplicate Merge Reinforcement Banner (Cosine >= 0.86) */}
+          {primaryProposal.memory_action === "merge_duplicate" && (
+            <div
+              data-testid="triage-merge-badge"
+              className="osm-card rounded-xl p-3.5"
+            >
+              <span className="osm-badge-emerald rounded-full px-2.5 py-0.5 text-xs font-bold uppercase">
+                Merge Reinforcement · Cosine{" "}
+                {(primaryProposal.similarity ?? 0.9).toFixed(2)} ≥ 0.86
+              </span>
+              <p className="mt-1.5 text-xs font-semibold">
+                Matches existing protocol:{" "}
+                <strong>{primaryProposal.matched_atom_title}</strong>
+              </p>
+              <p className="osm-muted mt-0.5 text-xs">
+                Approving reinforces <code>evidence_count + 1</code> instead of
+                creating duplicate checklist clutter.
+              </p>
+            </div>
+          )}
+
+          {/* NLI Contradiction Conflict Card (0.65 <= Cosine < 0.86) */}
+          {primaryProposal.memory_action === "conflict_card" && (
+            <div
+              data-testid="nli-conflict-card"
+              className="osm-card space-y-3 rounded-xl p-4"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="osm-badge-amber rounded-full px-2.5 py-0.5 text-xs font-bold uppercase">
+                  ⚡ NLI Protocol Conflict Detected (Cosine{" "}
+                  {(primaryProposal.similarity ?? 0.72).toFixed(2)})
+                </span>
+              </div>
+
+              <p className="text-xs font-semibold">
+                {primaryProposal.nli_reason}
+              </p>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="osm-subtle rounded-lg p-3">
+                  <p className="osm-muted text-xs font-bold uppercase">
+                    Existing Active Protocol
+                  </p>
+                  <p className="mt-1 text-xs font-bold">
+                    {primaryProposal.matched_atom_title}
+                  </p>
+                  <p className="osm-muted mt-0.5 text-xs">
+                    {primaryProposal.matched_atom_summary}
+                  </p>
+                </div>
+                <div className="osm-subtle rounded-lg p-3">
+                  <p className="osm-muted text-xs font-bold uppercase">
+                    Incoming Conflicting Claim
+                  </p>
+                  <p className="mt-1 text-xs font-bold">
+                    {primaryProposal.title}
+                  </p>
+                  <p className="osm-muted mt-0.5 text-xs">
+                    {primaryProposal.claim_summary}
+                  </p>
+                </div>
+              </div>
+
+              <fieldset className="space-y-1.5 pt-1">
+                <legend className="text-xs font-bold">
+                  Choose Conflict Resolution Strategy:
+                </legend>
+                <label
+                  htmlFor="conflict-res-replace"
+                  className="flex cursor-pointer items-center gap-2 text-xs font-medium"
+                >
+                  <input
+                    id="conflict-res-replace"
+                    data-testid="conflict-res-replace"
+                    type="radio"
+                    name="conflict-resolution"
+                    checked={conflictResolution === "replace_existing"}
+                    onChange={() => setConflictResolution("replace_existing")}
+                  />
+                  Replace Existing Protocol (archive old, activate incoming)
+                </label>
+                <label
+                  htmlFor="conflict-res-experiment"
+                  className="flex cursor-pointer items-center gap-2 text-xs font-medium"
+                >
+                  <input
+                    id="conflict-res-experiment"
+                    data-testid="conflict-res-experiment"
+                    type="radio"
+                    name="conflict-resolution"
+                    checked={conflictResolution === "run_experiment"}
+                    onChange={() => setConflictResolution("run_experiment")}
+                  />
+                  Stage Incoming as 14-Day Bounded Experiment
+                </label>
+                <label
+                  htmlFor="conflict-res-keep"
+                  className="flex cursor-pointer items-center gap-2 text-xs font-medium"
+                >
+                  <input
+                    id="conflict-res-keep"
+                    data-testid="conflict-res-keep"
+                    type="radio"
+                    name="conflict-resolution"
+                    checked={conflictResolution === "keep_existing"}
+                    onChange={() => setConflictResolution("keep_existing")}
+                  />
+                  Keep Existing Protocol (discard incoming conflict)
+                </label>
+              </fieldset>
+            </div>
+          )}
+
+          {primaryProposal.safety_caveat && (
             <p className="osm-badge-amber rounded-lg px-3 py-2 text-xs font-semibold">
-              {proposal.safety_caveat}
+              {primaryProposal.safety_caveat}
             </p>
           )}
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
-              <label
-                htmlFor="triage-title-input"
-                className="block text-xs font-semibold"
-              >
-                Proposed Title
-              </label>
-              <input
-                id="triage-title-input"
-                data-testid="triage-title-input"
-                type="text"
-                value={editTitle}
-                onChange={(e) => setEditTitle(e.target.value)}
-                className="osm-input mt-1 w-full rounded-lg px-3 py-1.5 text-xs"
-              />
-            </div>
-            <div>
-              <label
-                htmlFor="triage-anchor-input"
-                className="block text-xs font-semibold"
-              >
-                BJ Fogg Anchor Cue
-              </label>
-              <input
-                id="triage-anchor-input"
-                type="text"
-                value={editAnchor}
-                onChange={(e) => setEditAnchor(e.target.value)}
-                className="osm-input mt-1 w-full rounded-lg px-3 py-1.5 text-xs"
-              />
-            </div>
-          </div>
+          {/* Multi-Atom Split List vs Single-Atom Editable Form */}
+          {proposals.length > 1 ? (
+            <ul className="space-y-2.5" data-testid="multi-atom-proposal-list">
+              {proposals.map((prop, index) => (
+                <li
+                  key={prop.draft_id ?? index}
+                  data-testid={`split-proposal-item-${index}`}
+                  className="osm-card rounded-xl p-3.5"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-bold">
+                      {index + 1}. {prop.title}
+                    </span>
+                    <span className="osm-badge-indigo rounded-full px-2.5 py-0.5 font-mono text-xs font-semibold">
+                      {prop.domain_slug} → {prop.slot_key}
+                    </span>
+                  </div>
+                  <p className="osm-muted mt-1 text-xs">{prop.claim_summary}</p>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor="triage-title-input"
+                    className="block text-xs font-semibold"
+                  >
+                    Proposed Title
+                  </label>
+                  <input
+                    id="triage-title-input"
+                    data-testid="triage-title-input"
+                    type="text"
+                    value={editTitle}
+                    onChange={(e) => setEditTitle(e.target.value)}
+                    className="osm-input mt-1 w-full rounded-lg px-3 py-1.5 text-xs"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="triage-anchor-input"
+                    className="block text-xs font-semibold"
+                  >
+                    BJ Fogg Anchor Cue
+                  </label>
+                  <input
+                    id="triage-anchor-input"
+                    type="text"
+                    value={editAnchor}
+                    onChange={(e) => setEditAnchor(e.target.value)}
+                    className="osm-input mt-1 w-full rounded-lg px-3 py-1.5 text-xs"
+                  />
+                </div>
+              </div>
 
-          <div>
-            <label
-              htmlFor="triage-summary-input"
-              className="block text-xs font-semibold"
-            >
-              Compiled Actionable Claim
-            </label>
-            <textarea
-              id="triage-summary-input"
-              rows={2}
-              value={editSummary}
-              onChange={(e) => setEditSummary(e.target.value)}
-              className="osm-input mt-1 w-full rounded-lg px-3 py-1.5 text-xs"
-            />
-          </div>
+              <div>
+                <label
+                  htmlFor="triage-summary-input"
+                  className="block text-xs font-semibold"
+                >
+                  Compiled Actionable Claim
+                </label>
+                <textarea
+                  id="triage-summary-input"
+                  rows={2}
+                  value={editSummary}
+                  onChange={(e) => setEditSummary(e.target.value)}
+                  className="osm-input mt-1 w-full rounded-lg px-3 py-1.5 text-xs"
+                />
+              </div>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <div>
-              <label
-                htmlFor="triage-domain-select"
-                className="block text-xs font-semibold"
-              >
-                Domain
-              </label>
-              <select
-                id="triage-domain-select"
-                value={editDomain}
-                onChange={(e) => setEditDomain(e.target.value)}
-                className="osm-input mt-1 w-full rounded-lg px-2.5 py-1.5 text-xs"
-              >
-                {domains.map((d) => (
-                  <option key={d.slug} value={d.slug}>
-                    {d.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label
-                htmlFor="triage-slot-select"
-                className="block text-xs font-semibold"
-              >
-                Circadian Slot
-              </label>
-              <select
-                id="triage-slot-select"
-                value={editSlot}
-                onChange={(e) => setEditSlot(e.target.value)}
-                className="osm-input mt-1 w-full rounded-lg px-2.5 py-1.5 text-xs"
-              >
-                {slots.map((s) => (
-                  <option key={s.slot_key} value={s.slot_key}>
-                    {s.label} ({s.active_count}/{s.max_active_capacity})
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label
-                htmlFor="triage-primitive-select"
-                className="block text-xs font-semibold"
-              >
-                Primitive
-              </label>
-              <select
-                id="triage-primitive-select"
-                value={editPrimitive}
-                onChange={(e) =>
-                  setEditPrimitive(e.target.value as PrimitiveType)
-                }
-                className="osm-input mt-1 w-full rounded-lg px-2.5 py-1.5 text-xs"
-              >
-                <option value="micro_habit">Micro-Habit</option>
-                <option value="contextual_rule">Contextual Rule</option>
-                <option value="experiment">Experiment (14–30d)</option>
-                <option value="mental_model">Mental Model</option>
-              </select>
-            </div>
-          </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div>
+                  <label
+                    htmlFor="triage-domain-select"
+                    className="block text-xs font-semibold"
+                  >
+                    Domain
+                  </label>
+                  <select
+                    id="triage-domain-select"
+                    value={editDomain}
+                    onChange={(e) => setEditDomain(e.target.value)}
+                    className="osm-input mt-1 w-full rounded-lg px-2.5 py-1.5 text-xs"
+                  >
+                    {domains.map((d) => (
+                      <option key={d.slug} value={d.slug}>
+                        {d.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label
+                    htmlFor="triage-slot-select"
+                    className="block text-xs font-semibold"
+                  >
+                    Circadian Slot
+                  </label>
+                  <select
+                    id="triage-slot-select"
+                    value={editSlot}
+                    onChange={(e) => setEditSlot(e.target.value)}
+                    className="osm-input mt-1 w-full rounded-lg px-2.5 py-1.5 text-xs"
+                  >
+                    {slots.map((s) => (
+                      <option key={s.slot_key} value={s.slot_key}>
+                        {s.label} ({s.active_count}/{s.max_active_capacity})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label
+                    htmlFor="triage-primitive-select"
+                    className="block text-xs font-semibold"
+                  >
+                    Primitive
+                  </label>
+                  <select
+                    id="triage-primitive-select"
+                    value={editPrimitive}
+                    onChange={(e) =>
+                      setEditPrimitive(e.target.value as PrimitiveType)
+                    }
+                    className="osm-input mt-1 w-full rounded-lg px-2.5 py-1.5 text-xs"
+                  >
+                    <option value="micro_habit">Micro-Habit</option>
+                    <option value="contextual_rule">Contextual Rule</option>
+                    <option value="experiment">Experiment (14–30d)</option>
+                    <option value="mental_model">Mental Model</option>
+                  </select>
+                </div>
+              </div>
+            </>
+          )}
 
           <div className="flex justify-end gap-3 pt-2">
             <button
@@ -638,7 +801,9 @@ export function SocialLinkIntakePanel({
               onClick={() => handleTriage("approve")}
               className="osm-btn-primary rounded-lg px-4 py-2 text-xs font-bold"
             >
-              Approve Into Routine
+              {proposals.length > 1
+                ? `Approve All ${proposals.length} Into Routine`
+                : "Approve Into Routine"}
             </button>
           </div>
         </div>

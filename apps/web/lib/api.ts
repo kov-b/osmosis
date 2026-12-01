@@ -3,6 +3,7 @@ import type {
   AssistMode,
   AtomItem,
   CheckInResult,
+  ConflictResolution,
   DashboardData,
   IngestionJobSnapshot,
   LifestyleSlotItem,
@@ -126,6 +127,7 @@ export function submitJobTriage(
   jobId: string,
   payload: {
     action: "approve" | "reject";
+    conflict_resolution?: ConflictResolution;
     title?: string;
     claim_summary?: string;
     anchor_cue?: string;

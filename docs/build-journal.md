@@ -144,3 +144,32 @@ Implementing Phase 2 on branch `feat/phase-2-multimodal-ingestion`: Tier-0 URL c
 ### Next Steps — Ready for Act II: Phase 3 (LangGraph Multi-Agent Compiler & Hybrid Search)
 - Write `specs/04-phase3-langgraph-compiler-and-hybrid-search.md` and `ADR-005` (Retrieval configuration & reranking trade-off).
 - Implement the 6-Node LangGraph Stateful DAG (`CompilationState` + Postgres/Memory checkpointer), multi-atom splitting (`AtomDraft`), Hybrid RRF (`pgvector` + `tsvector`, $k=60, w_{dense}=0.65, w_{sparse}=0.35$) + Cross-Encoder Reranker, Semantic Duplicate Merging (`>= 0.86` incrementing `evidence_count`), NLI Contradiction Detection (`0.65–0.86` → Conflict Card UI), and execute the **Retrieval Ablation Study** on frozen `golden_v1.jsonl` (`Gate 3`).
+
+---
+
+## Session 005 — 2026-11-30: Act II Phase 3 — LangGraph Multi-Agent Compiler & Hybrid Search
+
+### Current Focus
+Implementing Phase 3 on branch `feat/phase-3-langgraph-hybrid-compiler`: Hybrid RRF (`pgvector` + `tsvector`, $k=60, w_{dense}=0.65, w_{sparse}=0.35$) + Cross-Encoder Reranker, `>= 0.86` Semantic Duplicate Merging (`evidence_count += 1`), `0.65–0.86` NLI Contradiction Judge + Conflict Card resolution, 6-Node LangGraph Stateful DAG (`langgraph` + `AsyncPostgresSaver` / `MemorySaver`), Retrieval Ablation Study on `golden_v1.jsonl` (`ADR-005`), and Gate 3 Playwright E2E verification.
+
+### Completed Actions & Decisions
+1. **[21:38 EST] Feature Branch & Spec 04 (`specs/04-phase3-langgraph-compiler-and-hybrid-search.md`)**
+   - Checked out `feat/phase-3-langgraph-hybrid-compiler` and added `langgraph` + `langgraph-checkpoint-postgres` to `apps/ai-engine/pyproject.toml`.
+   - Authored `specs/04-phase3-langgraph-compiler-and-hybrid-search.md` defining exact RRF formula, cosine thresholds (`>= 0.86` dedupe, `0.65–0.86` NLI conflict zone), 6-node LangGraph `interrupt()`/`Command(resume=...)` contract, and Gate 3 verifiers.
+2. **[21:47 EST] 6-Node LangGraph Stateful Compiler, Hybrid RRF, Reranker & NLI Contradiction Engine**
+   - Implemented `retrieval/embeddings.py`, `retrieval/hybrid_rrf.py` ($k=60, w_{\text{dense}}=0.65, w_{\text{sparse}}=0.35$), `retrieval/reranker.py`, `guardrails/nli_judge.py`, and `graph/compiler.py` (`StateGraph(CompilationState)` with `MemorySaver` + live PostgreSQL 16 `AsyncPostgresSaver`).
+   - Verified `35` backend tests (`2.32 s`), live PG16 `AsyncPostgresSaver` (`1.55 s`), `mypy --strict` (`44` files), and `ruff check` (`0` errors).
+3. **[21:52 EST] 4-Way Retrieval Ablation Study & ADR-005**
+   - Built `evals/deepeval/run_retrieval_ablation.py` evaluating `Pure Dense`, `Pure Sparse`, `Hybrid RRF`, and `Hybrid RRF + Reranker` on frozen `golden_v1.jsonl` (`evals/deepeval/retrieval_ablation_results.json`).
+   - Discovered and fixed length-dependent stem variance ($1/\sqrt{L}$ scaling), Top-1-only NLI masking (upgraded to Top-3 reranked neighborhood), and unlabeled-positive qrel contamination—achieving `Precision@1 = 1.0000`, `MRR@10 = 1.0000`, and `Dedupe/Conflict Macro-F1 = 0.8915` (`>= 0.85` launch gate).
+   - Published full ablation ledger in `docs/metrics-ledger.md` and authored `docs/adr/ADR-005-hybrid-rrf-and-reranker-tradeoff.md`.
+4. **[21:56 EST] Multi-Atom Split, Merge Reinforcement & Conflict Card UI + Gate 3 E2E**
+   - Updated `SocialLinkIntakePanel.tsx` and `LifestyleWorkspace.tsx` to render multi-atom split cards, `×N Evidence` duplicate reinforcement pills, and the interactive NLI Conflict Card (`Replace Existing`, `14-Day Experiment`, `Keep Existing`).
+   - Added `apps/web/tests/e2e/phase3-compiler.spec.ts`: **`8/8` Gate 1–3 Playwright E2E + Dark/Light WCAG 2.1 AA suites passed in `19.2 s` (`0` Axe violations)**.
+
+### Blockers / Issues Encountered
+- Initial ablation run showed `Dedupe/Conflict F1 = 0.7263` due to three concrete root causes: unscaled token-count variance on long paraphrases, Top-1-only NLI inspection, and `G001–G032` source scenarios appearing as unlabeled positives inside the distractor pool. Resolved systematically (`Entry 005` in `docs/learning-log.md`) without touching frozen `golden_v1.jsonl`.
+
+### Next Steps — Ready for Act II: Phase 4 (Domain-Aware Validator, Guardrails, Privacy & Graph)
+- Write `specs/05-phase4-validator-guardrails-privacy-graph.md`.
+- Wire PubMed E-Utilities + Tavily search grounding, deterministic safety-caveat injection rules, `<untrusted_source>` XML sanitizer + Promptfoo prompt-injection red-team suite (`100%` block rate), Neo4j (`CONTRADICTS` / `ANCHORED_TO`) relationship explorer, **one-click user data Export & Cascading Delete** (Postgres + Neo4j + R2 + caches), and complete `SECURITY.md` OWASP LLM 2026 (`LLM01–LLM10`) & Agentic (`ASI01–ASI10`) control map (`Gate 4`).

@@ -430,6 +430,14 @@ export function LifestyleWorkspace() {
                                   <span className="osm-badge-indigo rounded-full px-2 py-0.5 text-xs font-semibold">
                                     {atom.domain_name}
                                   </span>
+                                  {atom.evidence_count > 1 && (
+                                    <span
+                                      data-testid={`evidence-badge-${atom.id}`}
+                                      className="osm-badge-emerald rounded-full px-2.5 py-0.5 font-mono text-xs font-bold"
+                                    >
+                                      ×{atom.evidence_count} Evidence
+                                    </span>
+                                  )}
                                 </div>
                                 <p className="osm-muted mt-1 text-xs">
                                   {atom.claim_summary}

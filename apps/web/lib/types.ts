@@ -117,8 +117,14 @@ export type JobStage =
   | "rejected";
 
 export type AssistMode = "caption_paste" | "screenshot_ocr" | "voice_note";
+export type MemoryAction = "new_atom" | "merge_duplicate" | "conflict_card";
+export type ConflictResolution =
+  | "replace_existing"
+  | "run_experiment"
+  | "keep_existing";
 
 export interface StagedAtomProposal {
+  readonly draft_id?: string;
   readonly title: string;
   readonly claim_summary: string;
   readonly anchor_cue: string;
@@ -129,6 +135,12 @@ export interface StagedAtomProposal {
   readonly safety_caveat: string | null;
   readonly hype_flagged: boolean;
   readonly extracted_preview: string;
+  readonly memory_action?: MemoryAction;
+  readonly matched_atom_id?: string | null;
+  readonly matched_atom_title?: string | null;
+  readonly matched_atom_summary?: string | null;
+  readonly similarity?: number;
+  readonly nli_reason?: string | null;
 }
 
 export interface UrlCaptureAccepted {
@@ -145,8 +157,10 @@ export interface SseStageFrame {
   readonly stage: JobStage;
   readonly message: string;
   readonly elapsed_ms: number;
+  readonly injection_blocked?: boolean;
   readonly assist_reason: string | null;
   readonly proposal: StagedAtomProposal | null;
+  readonly proposals?: StagedAtomProposal[];
 }
 
 export interface IngestionJobSnapshot {
@@ -157,11 +171,14 @@ export interface IngestionJobSnapshot {
   readonly stage: JobStage;
   readonly cache_hit: boolean;
   readonly extraction_tier: number;
+  readonly injection_blocked?: boolean;
   readonly assist_reason: string | null;
   readonly proposal: StagedAtomProposal | null;
+  readonly proposals?: StagedAtomProposal[];
 }
 
 export interface TriageDecisionResult {
   readonly job: IngestionJobSnapshot;
   readonly committed: ManualCaptureResult | null;
+  readonly committed_atoms?: AtomItem[];
 }

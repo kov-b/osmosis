@@ -1,18 +1,18 @@
-"""FastAPI routes for Phase 2 Social URL Intake, SSE Progress Stream, Assist & HITL Triage."""
+"""FastAPI routes for Phase 2-3 Social URL & Text Intake, SSE Stream, Assist & HITL Triage."""
 
 import uuid
-from functools import lru_cache
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import StreamingResponse
 
 from api.config import Settings, get_settings
-from api.lifestyle_routes import RepoDep, UserIdDep
-from db.lifestyle_repo import InvalidDomainInputError
+from api.lifestyle_routes import RepoDep, UserIdDep, get_lifestyle_repository
+from db.lifestyle_repo import InvalidDomainInputError, LifestyleRepository
 from ingestion.orchestrator import (
     IngestionJobOut,
     IngestionOrchestrator,
+    TextCaptureCreateRequest,
     TriageDecisionRequest,
     TriageDecisionResponse,
     UrlCaptureAcceptedResponse,
@@ -23,29 +23,19 @@ from ingestion.url_router import UnsafeUrlError
 
 router = APIRouter(tags=["ingestion"])
 
-
-@lru_cache(maxsize=4)
-def _cached_orchestrator(
-    mock_ai: bool,
-    use_redis_queue: bool,
-    redis_url: str,
-) -> IngestionOrchestrator:
-    cfg = get_settings()
-    return IngestionOrchestrator(
-        settings=cfg.model_copy(
-            update={
-                "mock_ai": mock_ai,
-                "use_redis_queue": use_redis_queue,
-                "redis_url": redis_url,
-            }
-        )
-    )
+_ORCHESTRATOR_BY_REPO_ID: dict[int, IngestionOrchestrator] = {}
 
 
 def get_ingestion_orchestrator(
     cfg: Annotated[Settings, Depends(get_settings)],
+    repo: Annotated[LifestyleRepository, Depends(get_lifestyle_repository)],
 ) -> IngestionOrchestrator:
-    return _cached_orchestrator(cfg.mock_ai, cfg.use_redis_queue, cfg.redis_url)
+    key = id(repo)
+    existing = _ORCHESTRATOR_BY_REPO_ID.get(key)
+    if existing is None:
+        existing = IngestionOrchestrator(settings=cfg, lifestyle_repo=repo)
+        _ORCHESTRATOR_BY_REPO_ID[key] = existing
+    return existing
 
 
 OrchestratorDep = Annotated[IngestionOrchestrator, Depends(get_ingestion_orchestrator)]
@@ -68,6 +58,19 @@ async def submit_social_url(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(exc),
         ) from exc
+
+
+@router.post(
+    "/v1/captures/text",
+    response_model=UrlCaptureAcceptedResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+async def submit_raw_text_excerpt(
+    payload: TextCaptureCreateRequest,
+    orchestrator: OrchestratorDep,
+    user_id: UserIdDep,
+) -> UrlCaptureAcceptedResponse:
+    return await orchestrator.submit_raw_text(user_id=user_id, raw_text=payload.text)
 
 
 @router.get("/v1/jobs/{job_id}", response_model=IngestionJobOut)
