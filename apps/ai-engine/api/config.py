@@ -1,0 +1,65 @@
+"""Environment configuration for Osmosis AI Engine."""
+
+from functools import lru_cache
+from typing import Literal
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """Typed runtime settings loaded from environment variables or .env."""
+
+    model_config = SettingsConfigDict(
+        env_file=("../../.env", ".env"),
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    app_env: Literal["development", "test", "staging", "production"] = Field(
+        default="development",
+        validation_alias="APP_ENV",
+    )
+    service_name: str = "osmosis-ai-engine"
+    service_version: str = "0.1.0"
+    cors_origins: str = Field(
+        default="http://localhost:3000,http://127.0.0.1:3000",
+        validation_alias="CORS_ORIGINS",
+    )
+
+    mock_ai: bool = Field(default=True, validation_alias="MOCK_AI")
+    llm_provider: Literal["gemini", "ollama"] = Field(
+        default="gemini",
+        validation_alias="LLM_PROVIDER",
+    )
+    primary_model: str = Field(
+        default="gemini/gemini-4-carbon",
+        validation_alias="PRIMARY_MODEL",
+    )
+    fallback_local_model: str = Field(
+        default="ollama/qwen2.5:3b-instruct-q4_K_M",
+        validation_alias="FALLBACK_LOCAL_MODEL",
+    )
+    ollama_api_base: str = Field(
+        default="http://127.0.0.1:11434",
+        validation_alias="OLLAMA_API_BASE",
+    )
+    gemini_api_key: str = Field(default="", validation_alias="GEMINI_API_KEY")
+    llm_timeout_seconds: int = Field(
+        default=30,
+        ge=1,
+        le=120,
+        validation_alias="LLM_TIMEOUT_SECONDS",
+    )
+    llm_max_retries: int = Field(default=2, ge=0, le=5, validation_alias="LLM_MAX_RETRIES")
+
+    @property
+    def parsed_cors_origins(self) -> list[str]:
+        """Return clean list of allowed CORS origins."""
+        return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    """Return cached Settings instance."""
+    return Settings()
