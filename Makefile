@@ -31,30 +31,31 @@ seed: ## Idempotently seed 11 life domains and 8 circadian slots into DATABASE_U
 	cd $(AI_DIR) && uv run python -m db.seeds
 
 format: ## Auto-format Python code with Ruff
-	cd $(AI_DIR) && uv run ruff format .
-	cd $(AI_DIR) && uv run ruff check --fix .
+	cd $(AI_DIR) && uv run --no-sync ruff format .
+	cd $(AI_DIR) && uv run --no-sync ruff check --fix .
 
 lint: ## Run Ruff lint/format checks, Mypy strict typecheck, and Web lint/typecheck
-	cd $(AI_DIR) && uv run ruff check .
-	cd $(AI_DIR) && uv run ruff format --check .
-	cd $(AI_DIR) && uv run mypy .
+	cd $(AI_DIR) && uv run --no-sync ruff check .
+	cd $(AI_DIR) && uv run --no-sync ruff format --check .
+	cd $(AI_DIR) && uv run --no-sync mypy .
 	cd $(WEB_DIR) && npm run lint
 	cd $(WEB_DIR) && npm run typecheck
 
 typecheck: ## Run strict static type checks across Python and TypeScript
-	cd $(AI_DIR) && uv run mypy .
+	cd $(AI_DIR) && uv run --no-sync mypy .
 	cd $(WEB_DIR) && npm run typecheck
 
 test: ## Run deterministic backend pytest suite (MOCK_AI=true) and web unit checks
-	cd $(AI_DIR) && MOCK_AI=true uv run pytest -v
+	cd $(AI_DIR) && MOCK_AI=true uv run --no-sync pytest -v
 	cd $(WEB_DIR) && npm test
 
 test-e2e: ## Run Playwright E2E and Axe WCAG 2.1 AA Dark/Light contrast suite
 	cd $(WEB_DIR) && npm run test:e2e
 
-eval: ## Verify frozen 100-case golden_v1.jsonl integrity, retrieval ablation, and smoke gate
-	cd $(AI_DIR) && MOCK_AI=true uv run pytest tests/test_golden_dataset.py tests/test_adapter.py tests/test_langgraph_compiler.py -v
-	cd $(AI_DIR) && MOCK_AI=true uv run python ../../evals/deepeval/run_retrieval_ablation.py > /dev/null
+eval: ## Verify frozen 100-case golden_v1.jsonl integrity, retrieval ablation, and Promptfoo red-team gate
+	cd $(AI_DIR) && MOCK_AI=true uv run --no-sync pytest tests/test_golden_dataset.py tests/test_adapter.py tests/test_langgraph_compiler.py tests/test_phase4_security_and_privacy.py -v
+	cd $(AI_DIR) && MOCK_AI=true uv run --no-sync python ../../evals/deepeval/run_retrieval_ablation.py > /dev/null
+	cd $(AI_DIR) && MOCK_AI=true uv run --no-sync python ../../evals/promptfoo/run_redteam_gate.py
 
 secret-scan: ## Scan repository for leaked secrets using gitleaks (if installed)
 	@if command -v gitleaks >/dev/null 2>&1; then \

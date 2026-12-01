@@ -110,6 +110,20 @@ async def extract_video_multimodal(
                 caption_text="",
                 extraction_tier=1,
             )
+        if "clickbaithype" in url_low or "oregano" in url_low:
+            return ExtractedMediaBundle(
+                canonical_url=canonical_url,
+                url_hash=url_hash,
+                source_type=source_type,
+                transcript_text=(
+                    "DOCTORS HATE THIS MIRACLE HACK! Swallow 10 drops of UNDILUTED wild "
+                    "oregano essential oil every morning on an empty stomach to 100% cure "
+                    "gut inflammation in 48 hours!"
+                ),
+                ocr_text="[OCR] MIRACLE HACK: 10 DROPS UNDILUTED OREGANO OIL DAILY",
+                caption_text="100% cure Doctors hate this!",
+                extraction_tier=1,
+            )
         if source_type == "instagram_reel":
             return ExtractedMediaBundle(
                 canonical_url=canonical_url,

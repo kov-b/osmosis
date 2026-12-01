@@ -173,3 +173,32 @@ Implementing Phase 3 on branch `feat/phase-3-langgraph-hybrid-compiler`: Hybrid 
 ### Next Steps — Ready for Act II: Phase 4 (Domain-Aware Validator, Guardrails, Privacy & Graph)
 - Write `specs/05-phase4-validator-guardrails-privacy-graph.md`.
 - Wire PubMed E-Utilities + Tavily search grounding, deterministic safety-caveat injection rules, `<untrusted_source>` XML sanitizer + Promptfoo prompt-injection red-team suite (`100%` block rate), Neo4j (`CONTRADICTS` / `ANCHORED_TO`) relationship explorer, **one-click user data Export & Cascading Delete** (Postgres + Neo4j + R2 + caches), and complete `SECURITY.md` OWASP LLM 2026 (`LLM01–LLM10`) & Agentic (`ASI01–ASI10`) control map (`Gate 4`).
+
+---
+
+## Session 006 — 2026-11-30: Act II Phase 4 — Domain-Aware Validator, Guardrails, Privacy & Graph
+
+### Current Focus
+Implementing Phase 4 on branch `feat/phase-4-guardrails-privacy-graph`: PubMed E-Utilities + Tavily search grounding, deterministic safety-caveat rules, `<untrusted_source>` XML sanitizer + 25-case Promptfoo red-team gate (`100%` block rate), Neo4j relationship graph explorer (`ANCHORED_TO`, `CONTRADICTS`), strict `403 Forbidden` cross-tenant enforcement, one-click user data Export & four-tier Cascading Delete (`0` residual records), and full `SECURITY.md` OWASP LLM 2026 & Agentic (`ASI01–ASI10`) mapping.
+
+### Completed Actions & Decisions
+1. **[22:07 EST] Feature Branch, Spec 05 & ADR-006**
+   - Checked out `feat/phase-4-guardrails-privacy-graph`.
+   - Authored `specs/05-phase4-validator-guardrails-privacy-graph.md` and `docs/adr/ADR-006-cascading-privacy-delete-and-grounded-safety-gate.md`.
+2. **[22:14 EST] Domain-Aware Grounded Validator, XML Prompt Sandbox & 100% Promptfoo Red-Team Gate**
+   - Implemented `guardrails/prompt_defense.py` (NFKC normalization, zero-width stripping, `<untrusted_source>` escaping, recursive Base64 decode, SQL/RLS/exfiltration/override blocking), `guardrails/safety_rules.py`, and `guardrails/grounded_validator.py` (PubMed E-Utilities + Tavily search grounding + curated offline `PMID` index + deterministic red-flag & `experiment` Incubator downgrade).
+   - Authored `evals/promptfoo/promptfooconfig.yaml` (`25` adversarial payloads) and `evals/promptfoo/run_redteam_gate.py`, fixing the Base64 `==\b` boundary edge case (`RT10`) to achieve **`25/25 (100.0%)` prompt-injection block rate**.
+3. **[00:48 EST] Neo4j Relationship Sync, 403 Tenant Guard, Cascading Privacy Lifecycle & `SECURITY.md`**
+   - Built `retrieval/neo4j_sync.py` (`ANCHORED_TO`, `IN_DOMAIN`, `CONTRADICTS` edges + Neo4j AuraDB Cypher `DETACH DELETE`), `db/privacy_lifecycle.py` (`R2ArtifactStore` + `PrivacyLifecycleManager` across relational/pgvector, Neo4j, R2, and job caches), and `api/privacy_routes.py`.
+   - Hardened `PostgresLifestyleRepository` and `SqliteLifestyleRepository` with dual-layer RLS + explicit `user_id` `WHERE` predicates and `CrossTenantAccessError` → `HTTP 403 Forbidden`.
+   - Completed `SECURITY.md` mapping OWASP Top 10 for LLM Applications 2026 (`LLM01–LLM10`) and OWASP Agentic AI Threats (`ASI01–ASI10`) to concrete code and CI verifiers.
+4. **[01:03 EST] Neo4j Graph Explorer & Privacy Controls UI + Full Gate 4 Verification**
+   - Built `apps/web/components/KnowledgeGraphExplorer.tsx` and wired PubMed citation badges, Red-Flag hype banners, One-Click Portable JSON Export, and Accessible Cascading Delete Confirmation Modal into `SocialLinkIntakePanel.tsx` and `LifestyleWorkspace.tsx`.
+   - Verified `10/10` Playwright E2E + `@axe-core/playwright` WCAG 2.1 AA Dark/Light suites (`20.0 s`, `0` Axe violations), `2/2` live PostgreSQL 16 RLS + Superuser Defense-in-Depth + Zero-Residual Cascading Delete (`1.34 s`), and `37` deterministic backend tests.
+
+### Blockers / Issues Encountered
+- Promptfoo `RT10` exposed a subtle regex `\b` failure after Base64 `==` padding (`Entry 006` in `docs/learning-log.md`); fixed with explicit character-class lookarounds (`25/25 = 100.0%`).
+- Live PostgreSQL 16 verification highlighted the asymmetry between `NOBYPASSRLS` roles (where kernel RLS returns `None`) and `SUPERUSER` connections (which bypass RLS); hardened `PostgresLifestyleRepository` with explicit `user_id` predicates on all queries for defense-in-depth.
+
+### Next Steps — Ready for Act III: Evaluation, Hardening & Diamond Release Gate
+- Run comprehensive end-to-end DeepEval compiler benchmarks on frozen `golden_v1.jsonl` (`JSON Schema Compliance >= 99.5%`, `Multi-Atom Split F1 >= 0.90`, `Dual-Axis Routing Macro-F1 >= 0.88`, `Validation Faithfulness >= 0.92`, latency & Gemini 4 Carbon token/cost telemetry), OpenTelemetry/Langfuse observability audit, runbook completion, and Diamond Release Gate sign-off.

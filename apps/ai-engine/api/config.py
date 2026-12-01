@@ -75,6 +75,13 @@ class Settings(BaseSettings):
     )
     groq_api_key: str = Field(default="", validation_alias="GROQ_API_KEY")
     cohere_api_key: str = Field(default="", validation_alias="COHERE_API_KEY")
+    tavily_api_key: str = Field(default="", validation_alias="TAVILY_API_KEY")
+    ncbi_pubmed_api_key: str = Field(default="", validation_alias="NCBI_PUBMED_API_KEY")
+    neo4j_uri: str = Field(default="bolt://127.0.0.1:7687", validation_alias="NEO4J_URI")
+    neo4j_username: str = Field(default="neo4j", validation_alias="NEO4J_USERNAME")
+    neo4j_password: str = Field(default="", validation_alias="NEO4J_PASSWORD")
+    use_neo4j: bool = Field(default=False, validation_alias="USE_NEO4J")
+    r2_bucket_name: str = Field(default="osmosis-artifacts", validation_alias="R2_BUCKET_NAME")
 
     @property
     def parsed_cors_origins(self) -> list[str]:

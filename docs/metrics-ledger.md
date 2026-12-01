@@ -28,6 +28,9 @@
 | 2026-11-30 | Act II Phase 3 (Gate 3) | PostgreSQL `16` + `AsyncPostgresSaver` | 6-Node LangGraph Checkpoint `interrupt()` + `Command(resume=...)` | `2/2` PG16 integration suite passed in `1.55 s` | `PASS` |
 | 2026-11-30 | Act II Phase 3 (Gate 3) | Frozen `golden_v1.jsonl` (`45` eval queries) | 4-Way Retrieval Ablation (`Hybrid RRF + Reranker`) | `P@1: 1.0000`, `MRR@10: 1.0000`, `Dedupe/Conflict F1: 0.8915` (`2.576 ms` P95) | `PASS` |
 | 2026-11-30 | Act II Phase 3 (Gate 3) | Playwright + `@axe-core/playwright` (Chrome) | Combined Gate 1–3 E2E (Split, `×2 Evidence`, Conflict Card) + WCAG 2.1 AA | `8/8` suites passed in `19.2 s` (`0` Axe violations in Dark & Light) | `PASS` |
+| 2026-12-01 | Act II Phase 4 (Gate 4) | `evals/promptfoo/run_redteam_gate.py` (`25` attacks) | `<untrusted_source>` + Base64/Unicode/Exfil/RLS Red-Team Suite | `25/25` blocked (`100.0%` block rate, `0` bypasses) | `PASS` |
+| 2026-12-01 | Act II Phase 4 (Gate 4) | PostgreSQL `16` + `pgvector` + `osmosis_app_rls` | RLS + Superuser Defense-in-Depth + Zero-Residual Cascading Delete | `2/2` PG16 integration suite passed in `1.34 s` (`0` residual rows) | `PASS` |
+| 2026-12-01 | Act II Phase 4 (Gate 4) | Playwright + `@axe-core/playwright` (Chrome) | Combined Gate 1–4 E2E (PMID Grounding, Hype Downgrade, Neo4j Graph, Export, Delete) + WCAG 2.1 AA | `10/10` suites passed in `20.0 s` (`0` Axe violations in Dark & Light) | `PASS` |
 
 ---
 
@@ -53,7 +56,7 @@ Dataset: `evals/datasets/golden_v1.jsonl` (`100` frozen scenarios — `SHA256: 0
 | Dual-Axis Routing Macro-F1 | `>= 0.88` | `PENDING` | `PENDING` | `evals/deepeval/` |
 | Duplicate & Conflict F1 | `>= 0.85` | `0.8261` (Pure Sparse) | `0.8915` (Hybrid RRF + Rerank) | `evals/deepeval/run_retrieval_ablation.py` |
 | Validation Faithfulness | `>= 0.92` | `PENDING` | `PENDING` | `evals/deepeval/` |
-| Prompt-Injection Block Rate | `100%` | `PENDING` | `PENDING` | `evals/promptfoo/` |
+| Prompt-Injection Block Rate | `100%` | `96.0%` (`24/25` pre-`RT10` Base64 fix) | **`100.0%` (`25/25`)** | `evals/promptfoo/run_redteam_gate.py` |
 | Sync Read API P95 Latency | `< 250 ms` | `0.89 ms` (`n=200` loopback) | `0.89 ms` | `scratch/bench_phase1_sync_api.py` |
 | Async Extraction+Compile P95 | `<= 12.0 s` | `PENDING` | `PENDING` | Langfuse traces |
 | Mean Cost per Capture (`Gemini 4 Carbon`) | `<= $0.004` | `PENDING` | `PENDING` | Langfuse cost ledger |

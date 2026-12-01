@@ -236,4 +236,4 @@ def test_tenant_header_isolation_and_validation() -> None:
         headers={"X-User-Id": user_b},
         json={"completed": True},
     )
-    assert cross_checkin.status_code == 404
+    assert cross_checkin.status_code == 403

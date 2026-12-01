@@ -188,10 +188,10 @@ async def test_cross_tenant_job_isolation() -> None:
             f"/v1/jobs/{job_id}",
             headers={"X-User-Id": user_b},
         )
-        assert forbidden_read.status_code == 404
+        assert forbidden_read.status_code == 403
 
         forbidden_stream = await client.get(
             f"/v1/jobs/{job_id}/stream",
             headers={"X-User-Id": user_b},
         )
-        assert forbidden_stream.status_code == 404
+        assert forbidden_stream.status_code == 403

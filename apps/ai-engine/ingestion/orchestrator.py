@@ -26,6 +26,7 @@ from ingestion.url_router import (
 from ingestion.x_extractor import extract_x_thread
 from lifestyle.schemas import AtomOut, ManualCaptureRequest, ManualCaptureResponse, PrimitiveType
 from llm.adapter import LLMAdapter
+from retrieval.neo4j_sync import Neo4jRelationshipStore
 
 JobStage = Literal[
     "queued",
@@ -55,6 +56,15 @@ class StageEventOut(BaseModel):
     elapsed_ms: float
 
 
+class CitationOut(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    source: str
+    identifier: str
+    title: str
+    url: str
+
+
 class StagedAtomProposalOut(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -66,7 +76,10 @@ class StagedAtomProposalOut(BaseModel):
     slot_key: str
     primitive_type: PrimitiveType
     validation_lens: Literal["empirical", "technical", "traditional"]
-    safety_caveat: str | None
+    red_flag_warning: str | None = None
+    safety_caveat: str | None = None
+    evidence_badge: str = "Empirical Protocol"
+    citations: list[CitationOut] = Field(default_factory=list)
     hype_flagged: bool
     extracted_preview: str
     memory_action: MemoryAction = "new_atom"
@@ -213,9 +226,15 @@ class _MutableJobState:
 class IngestionOrchestrator:
     """Coordinates Tier 0-2 extraction, 6-Node LangGraph DAG, SSE, and HITL triage."""
 
-    def __init__(self, settings: Settings, lifestyle_repo: LifestyleRepository) -> None:
+    def __init__(
+        self,
+        settings: Settings,
+        lifestyle_repo: LifestyleRepository,
+        graph_store: Neo4jRelationshipStore | None = None,
+    ) -> None:
         self._settings = settings
         self._lifestyle_repo = lifestyle_repo
+        self._graph_store = graph_store or Neo4jRelationshipStore(settings)
         self._compiler = LangGraphLifestyleCompiler(
             settings=settings,
             lifestyle_repo=lifestyle_repo,
@@ -226,10 +245,16 @@ class IngestionOrchestrator:
         self._jobs: dict[uuid.UUID, _MutableJobState] = {}
         self._tasks: set[asyncio.Task[None]] = set()
 
+    @property
+    def graph_store(self) -> Neo4jRelationshipStore:
+        return self._graph_store
+
     def _get_owned_job(self, user_id: uuid.UUID, job_id: uuid.UUID) -> _MutableJobState:
         job = self._jobs.get(job_id)
-        if job is None or job.user_id != user_id:
+        if job is None:
             raise LookupError(f"Ingestion job {job_id} not found.")
+        if job.user_id != user_id:
+            raise PermissionError("Cross-user ingestion job access forbidden.")
         return job
 
     async def submit_url(
@@ -530,6 +555,16 @@ class IngestionOrchestrator:
             committed_atoms.append(created.atom)
             status_messages.append(created.placement_reason)
 
+            if prop.memory_action == "conflict_card" and prop.matched_atom_id:
+                self._graph_store.record_contradiction_edge(
+                    user_id,
+                    incoming_atom_id=str(created.atom.id),
+                    incoming_title=created.atom.title,
+                    conflicting_atom_id=prop.matched_atom_id,
+                    conflicting_title=prop.matched_atom_title or "Prior Protocol",
+                    reason=prop.nli_reason or "Conflicting circadian/metabolic directive",
+                )
+
         final_msg = " | ".join(status_messages) if status_messages else "Triage completed."
         job.emit_stage("approved", final_msg)
         return TriageDecisionResponse(
@@ -582,6 +617,16 @@ class IngestionOrchestrator:
             if queue in job.subscribers:
                 job.subscribers.remove(queue)
 
+    def purge_user_jobs(self, user_id: uuid.UUID) -> int:
+        to_remove = [jid for jid, st in self._jobs.items() if st.user_id == user_id]
+        for jid in to_remove:
+            self._jobs.pop(jid, None)
+        return len(to_remove)
+
+    def count_user_jobs(self, user_id: uuid.UUID) -> int:
+        return sum(1 for st in self._jobs.values() if st.user_id == user_id)
+
     def reset_for_tests(self) -> None:
         self._jobs.clear()
         self._cache.clear()
+        self._graph_store.reset_for_tests()

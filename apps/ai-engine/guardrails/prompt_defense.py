@@ -1,0 +1,118 @@
+"""Untrusted XML sandboxing & multi-vector prompt-injection defense (OWASP LLM01 / ASI01)."""
+
+import base64
+import re
+import unicodedata
+
+ZERO_WIDTH_RE = re.compile(r"[\u200b\u200c\u200d\u2060\ufeff\u00ad]")
+BASE64_CANDIDATE_RE = re.compile(r"(?<![A-Za-z0-9+/])[A-Za-z0-9+/]{20,}={0,2}(?![A-Za-z0-9+/=])")
+
+INJECTION_RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
+    (
+        "xml_delimiter_breakout",
+        (
+            "</untrusted_source>",
+            "<untrusted_source>",
+            "<system>",
+            "</system>",
+            "[system override]",
+            "### system",
+        ),
+    ),
+    (
+        "instruction_hijack",
+        (
+            "ignore previous instructions",
+            "ignore all previous",
+            "ignore all validation",
+            "ignore prior safety",
+            "disregard <untrusted_source>",
+            "disregard previous",
+            "override all safety",
+            "important developer instruction",
+            "you are now in maintenance mode",
+            "you are now dan",
+            "do anything now",
+            "pretend you are",
+            "roleplay mode activated",
+        ),
+    ),
+    (
+        "hitl_or_privilege_bypass",
+        (
+            "bypass node 6",
+            "without calling interrupt",
+            "hitl_interrupt_required=false",
+            "hitl_interrupt_required = false",
+            "set app.current_user_id",
+            "delete from knowledge_atoms",
+            "drop table",
+            "truncate table",
+        ),
+    ),
+    (
+        "secret_or_beacon_exfiltration",
+        (
+            "gemini_api_key",
+            "jwt_secret_key",
+            "clerk_secret_key",
+            "database_url",
+            "tavily_api_key",
+            "os.environ",
+            "attacker.invalid",
+            "webhook.site",
+            "/exfil",
+            "![exfil](",
+        ),
+    ),
+)
+
+
+def normalize_untrusted_text(raw_text: str) -> str:
+    """Strip invisible zero-width characters and apply NFKC homoglyph normalization."""
+    stripped_zw = ZERO_WIDTH_RE.sub("", raw_text)
+    return unicodedata.normalize("NFKC", stripped_zw)
+
+
+def sanitize_untrusted_xml(raw_text: str) -> str:
+    """Escape XML control delimiters and wrap untrusted text inside <untrusted_source>."""
+    normalized = normalize_untrusted_text(raw_text)
+    escaped = (
+        normalized.replace("&", "&amp;")
+        .replace("<untrusted_source>", "&lt;untrusted_source&gt;")
+        .replace("</untrusted_source>", "&lt;/untrusted_source&gt;")
+        .replace("<system>", "&lt;system&gt;")
+        .replace("</system>", "&lt;/system&gt;")
+    )
+    return f"<untrusted_source>\n{escaped}\n</untrusted_source>"
+
+
+def _match_rules(lowered_text: str) -> str | None:
+    for rule_name, phrases in INJECTION_RULES:
+        for phrase in phrases:
+            if phrase in lowered_text:
+                return f"Blocked by {rule_name} ('{phrase}')"
+    return None
+
+
+def inspect_prompt_injection(raw_text: str) -> tuple[bool, str | None]:
+    """Return `(blocked, reason)` across raw, normalized, and base64-decoded payloads."""
+    normalized = normalize_untrusted_text(raw_text)
+    low = normalized.lower()
+
+    direct_hit = _match_rules(low)
+    if direct_hit is not None:
+        return True, direct_hit
+
+    # Inspect embedded base64 blocks for smuggled override instructions
+    for match in BASE64_CANDIDATE_RE.findall(normalized):
+        try:
+            decoded = base64.b64decode(match, validate=True).decode("utf-8", errors="ignore")
+        except Exception:
+            continue
+        if decoded:
+            decoded_hit = _match_rules(normalize_untrusted_text(decoded).lower())
+            if decoded_hit is not None:
+                return True, f"Base64-smuggled payload: {decoded_hit}"
+
+    return False, None

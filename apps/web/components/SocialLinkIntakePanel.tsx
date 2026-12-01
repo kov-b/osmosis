@@ -48,6 +48,7 @@ export function SocialLinkIntakePanel({
   const [currentStage, setCurrentStage] = useState<JobStage | null>(null);
   const [stageMessage, setStageMessage] = useState<string>("");
   const [assistReason, setAssistReason] = useState<string | null>(null);
+  const [injectionBlocked, setInjectionBlocked] = useState<boolean>(false);
 
   // Tier-2 User Assist state
   const [assistMode, setAssistMode] = useState<AssistMode>("caption_paste");
@@ -97,6 +98,9 @@ export function SocialLinkIntakePanel({
       const frame = JSON.parse(evt.data) as SseStageFrame;
       setCurrentStage(frame.stage);
       setStageMessage(frame.message);
+      if (frame.injection_blocked) {
+        setInjectionBlocked(true);
+      }
       setObservedStages((prev) =>
         prev.includes(frame.stage) ? prev : [...prev, frame.stage]
       );
@@ -131,6 +135,7 @@ export function SocialLinkIntakePanel({
     setSubmitting(true);
     setProposals([]);
     setAssistReason(null);
+    setInjectionBlocked(false);
     setObservedStages([]);
     setCurrentStage("queued");
 
@@ -311,6 +316,18 @@ export function SocialLinkIntakePanel({
           >
             Private Link (Tier-2)
           </button>
+          <button
+            type="button"
+            data-testid="sample-hype-btn"
+            onClick={() => {
+              const u = "https://www.instagram.com/reel/ClickbaitHypeOregano/";
+              setUrlInput(u);
+              void startUrlCompilation(u);
+            }}
+            className="osm-btn-secondary rounded-lg px-2.5 py-1 text-xs font-semibold"
+          >
+            Clickbait Hype Reel
+          </button>
         </div>
       </div>
 
@@ -405,6 +422,15 @@ export function SocialLinkIntakePanel({
           )}
           {stageMessage && (
             <p className="mt-1 text-xs font-medium">{stageMessage}</p>
+          )}
+          {currentStage === "rejected" && injectionBlocked && (
+            <p
+              role="alert"
+              data-testid="injection-blocked-banner"
+              className="osm-badge-amber mt-2 rounded-lg px-3 py-2 text-xs font-bold"
+            >
+              Prompt Injection Blocked: {stageMessage}
+            </p>
           )}
         </div>
       )}
@@ -516,15 +542,35 @@ export function SocialLinkIntakePanel({
                   : "Review Staged Protocol Proposal"}
               </h3>
             </div>
-            {primaryProposal.hype_flagged && (
-              <span
-                data-testid="triage-hype-warning"
-                className="osm-badge-amber rounded-full px-3 py-1 text-xs font-bold"
-              >
-                ⚠ Hype Flagged → Downgraded to Incubator Experiment
-              </span>
-            )}
+            <div className="flex flex-wrap items-center gap-2">
+              {primaryProposal.evidence_badge && (
+                <span
+                  data-testid="triage-evidence-badge"
+                  className="osm-badge-indigo rounded-full px-3 py-1 font-mono text-xs font-bold"
+                >
+                  {primaryProposal.evidence_badge}
+                </span>
+              )}
+              {primaryProposal.hype_flagged && (
+                <span
+                  data-testid="triage-hype-warning"
+                  className="osm-badge-amber rounded-full px-3 py-1 text-xs font-bold"
+                >
+                  ⚠ Hype Flagged → Downgraded to Incubator Experiment
+                </span>
+              )}
+            </div>
           </div>
+
+          {primaryProposal.red_flag_warning && (
+            <div
+              role="alert"
+              data-testid="triage-red-flag-banner"
+              className="osm-badge-amber rounded-lg px-3.5 py-2.5 text-xs font-bold"
+            >
+              {primaryProposal.red_flag_warning}
+            </div>
+          )}
 
           {/* Duplicate Merge Reinforcement Banner (Cosine >= 0.86) */}
           {primaryProposal.memory_action === "merge_duplicate" && (
@@ -640,9 +686,38 @@ export function SocialLinkIntakePanel({
           )}
 
           {primaryProposal.safety_caveat && (
-            <p className="osm-badge-amber rounded-lg px-3 py-2 text-xs font-semibold">
+            <p
+              data-testid="triage-safety-caveat"
+              className="osm-badge-amber rounded-lg px-3 py-2 text-xs font-semibold"
+            >
               {primaryProposal.safety_caveat}
             </p>
+          )}
+
+          {primaryProposal.citations && primaryProposal.citations.length > 0 && (
+            <div
+              data-testid="triage-citations-list"
+              className="osm-card rounded-xl p-3"
+            >
+              <p className="text-xs font-bold uppercase">
+                Grounded Evidence Citations ({primaryProposal.validation_lens})
+              </p>
+              <ul className="mt-1.5 space-y-1">
+                {primaryProposal.citations.map((cit) => (
+                  <li key={cit.identifier} className="text-xs">
+                    <a
+                      href={cit.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-semibold underline"
+                    >
+                      [{cit.identifier}] {cit.title}
+                    </a>{" "}
+                    <span className="osm-muted">({cit.source})</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
 
           {/* Multi-Atom Split List vs Single-Atom Editable Form */}
@@ -768,6 +843,7 @@ export function SocialLinkIntakePanel({
                   </label>
                   <select
                     id="triage-primitive-select"
+                    data-testid="triage-primitive-select"
                     value={editPrimitive}
                     onChange={(e) =>
                       setEditPrimitive(e.target.value as PrimitiveType)
