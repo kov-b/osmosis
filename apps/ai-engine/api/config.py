@@ -65,6 +65,15 @@ class Settings(BaseSettings):
         default=".local_osmosis.sqlite3",
         validation_alias="SQLITE_DB_PATH",
     )
+    redis_url: str = Field(
+        default="redis://127.0.0.1:6379/0",
+        validation_alias="REDIS_URL",
+    )
+    use_redis_queue: bool = Field(
+        default=False,
+        validation_alias="USE_REDIS_QUEUE",
+    )
+    groq_api_key: str = Field(default="", validation_alias="GROQ_API_KEY")
 
     @property
     def parsed_cors_origins(self) -> list[str]:

@@ -17,6 +17,7 @@ import type {
 } from "../lib/types";
 import { HabitSwapModal } from "./HabitSwapModal";
 import { ManualCaptureModal } from "./ManualCaptureModal";
+import { SocialLinkIntakePanel } from "./SocialLinkIntakePanel";
 import { TaxonomyBentoExplorer } from "./TaxonomyBentoExplorer";
 
 export function LifestyleWorkspace() {
@@ -249,6 +250,18 @@ export function LifestyleWorkspace() {
             </p>
           </div>
         </section>
+      )}
+
+      {/* Phase 2 Multimodal Social Link Intake + Live SSE Triage */}
+      {dashboard && (
+        <SocialLinkIntakePanel
+          domains={dashboard.domains}
+          slots={dashboard.slots}
+          onRoutineMutated={async (msg) => {
+            setBannerMessage(msg);
+            await loadDashboard();
+          }}
+        />
       )}
 
       {/* Feedback / Overflow / Graduation Banner */}

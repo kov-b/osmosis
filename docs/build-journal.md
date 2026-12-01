@@ -115,3 +115,32 @@ Building Phase 1 on branch `feat/phase-1-core-lifestyle-engine`: Forgiving Autom
 ### Next Steps — Ready for Act II: Phase 2 (Multimodal Social Link Ingestion Pipeline)
 - Write `specs/03-phase2-multimodal-ingestion.md` and `ADR-004` (3-tier extraction waterfall & anti-scraping resilience).
 - Build URL canonicalizer (`?igsh=`, `?utm_*` stripping + SHA-256 `url_hash` 30-day cache), async job orchestration + SSE live stage stream (`/v1/jobs/{id}/stream`), X/Twitter + IG/YouTube extractors (Whisper ASR + **Gemini 4 Carbon** Vision OCR via `LLMAdapter`), and Tier-2 `needs_user_assist` fallback dropzone (`Gate 2`).
+
+---
+
+## Session 004 — 2026-11-30: Act II Phase 2 — Multimodal Social Link Ingestion Pipeline
+
+### Current Focus
+Implementing Phase 2 on branch `feat/phase-2-multimodal-ingestion`: Tier-0 URL canonicalizer + SSRF firewall + SHA-256 30-day cache, Tier-1 X/IG/YouTube extractors + Whisper ASR + **Gemini 4 Carbon** Vision OCR (`ocr.py` via `LLMAdapter`), Tier-2 `needs_user_assist` fallback dropzone, ARQ/Redis + thin-client async worker, SSE `/v1/jobs/{id}/stream` live stage streaming, HITL Triage Card UI, and Gate 2 Playwright E2E + latency/failure benchmarks.
+
+### Completed Actions & Decisions
+1. **[21:22 EST] Feature Branch, Spec 03 & ADR-004**
+   - Checked out `feat/phase-2-multimodal-ingestion`.
+   - Audited local media tools (`ffmpeg`/`yt-dlp` not installed globally on system `PATH`; Playwright `ffmpeg-1013` present in cache).
+   - Authored `specs/03-phase2-multimodal-ingestion.md` and `docs/adr/ADR-004-three-tier-extraction-waterfall.md` establishing the 3-Tier Resilient Waterfall (Tier 0 SSRF + canonical SHA-256 cache → Tier 1 public syndication/ASR/Vision OCR → Tier 2 `needs_user_assist` inline dropzone with zero `500` crashes).
+2. **[21:29 EST] Tier 0–2 Extractors, ARQ Worker, SSE Stream & HITL Triage Backend**
+   - Implemented `url_router.py` (SSRF firewall + tracking query parameter stripper + 30-day SHA-256 `UrlExtractionCache`), `ocr.py` (Gemini 4 Carbon Vision OCR via `LLMAdapter`), `x_extractor.py`, `ig_extractor.py`, `orchestrator.py`, `worker.py` (`ARQ` + Upstash Redis), and `ingestion_routes.py`.
+   - Verified `29` unit, SSRF, SSE stream, cache-hit, Tier-2 fallback, hype-safety, and tenant-isolation tests (`1.22 s`), `mypy --strict` (`38` files), and `ruff check` (`0` errors).
+3. **[21:31 EST] Live SSE Link Intake, Tier-2 Assist Dropzone & HITL Triage UI (`apps/web/`)**
+   - Built `SocialLinkIntakePanel.tsx` supporting URL submission, live `EventSource` SSE stage badges (`extracting -> validating -> slotting -> ready_for_triage`), Tier-0 SHA-256 cache-hit indicator, inline Tier-2 `needs_user_assist` dropzone (paste/screenshot/voice modes), and Node 6 HITL Triage card.
+4. **[21:34 EST] Gate 2 Verification: Playwright E2E + Survivability & Latency Benchmarks**
+   - Added `apps/web/tests/e2e/phase2-ingestion.spec.ts`. Caught and fixed an async `urlInput` clobber race after `Reject Proposal`, then verified **`5/5` Gate 1 + Gate 2 Playwright E2E + Dark/Light WCAG 2.1 AA suites pass in `12.1 s` (`0` Axe violations)**.
+   - Benchmarked `50` mixed URLs (`25` cold public X/IG/YT, `15` tracking-param duplicates, `10` private/login-walled links): `100%` survivability (`0` crashes), `100%` Tier-0 cache-hit recall on dirty URLs, `P95: 40.92 ms` (`MOCK_AI` pipeline), logged in `docs/metrics-ledger.md`.
+
+### Blockers / Issues Encountered
+- Ruff `RUF012` flagged mutable list attribute on ARQ `WorkerSettings.functions`; annotated with `ClassVar`.
+- Rapid sequential URL paste immediately after clicking `Reject Proposal` uncovered an async `setUrlInput("")` clobber in `SocialLinkIntakePanel.tsx`; fixed with conditional clear and verified in Playwright.
+
+### Next Steps — Ready for Act II: Phase 3 (LangGraph Multi-Agent Compiler & Hybrid Search)
+- Write `specs/04-phase3-langgraph-compiler-and-hybrid-search.md` and `ADR-005` (Retrieval configuration & reranking trade-off).
+- Implement the 6-Node LangGraph Stateful DAG (`CompilationState` + Postgres/Memory checkpointer), multi-atom splitting (`AtomDraft`), Hybrid RRF (`pgvector` + `tsvector`, $k=60, w_{dense}=0.65, w_{sparse}=0.35$) + Cross-Encoder Reranker, Semantic Duplicate Merging (`>= 0.86` incrementing `evidence_count`), NLI Contradiction Detection (`0.65–0.86` → Conflict Card UI), and execute the **Retrieval Ablation Study** on frozen `golden_v1.jsonl` (`Gate 3`).
