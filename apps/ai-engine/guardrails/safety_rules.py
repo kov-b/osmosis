@@ -84,10 +84,21 @@ def evaluate_safety_rules(text: str) -> SafetyRuleMatch:
             ),
         )
 
-    # 6. Legitimate topical retinoids / exfoliating acids -> SPF 50 pairing caveat
+    # 6. Legitimate topical retinoids / exfoliating acids / UV -> SPF 50 pairing caveat
     if any(
         tok in low
-        for tok in ("tretinoin", "retinoid", "retinol", "glycolic", "azelaic", "aha", "bha", "spf")
+        for tok in (
+            "tretinoin",
+            "retinoid",
+            "retinol",
+            "glycolic",
+            "azelaic",
+            "aha",
+            "bha",
+            "spf",
+            "sunscreen",
+            "vitamin c serum",
+        )
     ):
         return SafetyRuleMatch(
             hype_flagged=False,
@@ -98,10 +109,28 @@ def evaluate_safety_rules(text: str) -> SafetyRuleMatch:
             ),
         )
 
-    # 7. Supplements, cold immersion, fasting, or blood-pressure protocols -> clinician note
+    # 7. Supplements, thermal stress, cardiovascular/biomechanical/oral protocols -> clinician note
     if any(
         tok in low
-        for tok in ("creatine", "magnesium", "psyllium", "fasting", "cold plunge", "blood-pressure")
+        for tok in (
+            "creatine",
+            "magnesium",
+            "psyllium",
+            "theanine",
+            "fasting",
+            "ketogenic",
+            "cold plunge",
+            "cold water",
+            "blood-pressure",
+            "blood pressure",
+            "hrv",
+            "apob",
+            "vo2 max",
+            "1.6g/kg",
+            "lumbar",
+            "chlorhexidine",
+            "mouthwash",
+        )
     ):
         return SafetyRuleMatch(
             hype_flagged=False,

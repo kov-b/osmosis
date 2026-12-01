@@ -1,11 +1,18 @@
-"""Thin provider adapter isolating Gemini 4 Carbon, LiteLLM, and MOCK_AI (ADR-001)."""
+"""Thin provider adapter isolating Gemini 4 Carbon, LiteLLM, failover & OTel telemetry."""
 
+import asyncio
 import time
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from api.config import Settings, get_settings
+from api.telemetry import (
+    estimate_gemini_carbon_cost,
+    estimate_token_count,
+    get_telemetry_collector,
+)
 from guardrails.prompt_defense import sanitize_untrusted_xml
 from llm.fixtures import render_mock_completion
 
@@ -41,7 +48,7 @@ class LLMRequest(BaseModel):
 
 
 class LLMResponse(BaseModel):
-    """Normalized model response with telemetry and cost accounting fields."""
+    """Normalized model response with telemetry, failover, and cost accounting fields."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -53,14 +60,24 @@ class LLMResponse(BaseModel):
     prompt_tokens: int = Field(ge=0)
     completion_tokens: int = Field(ge=0)
     cost_usd: float = Field(ge=0.0)
+    estimated_live_cost_usd: float = Field(default=0.0, ge=0.0)
+    fallback_used: bool = Field(default=False)
     latency_ms: float = Field(ge=0.0)
+
+
+LiveCallerFn = Callable[[dict[str, Any]], Awaitable[Any]]
 
 
 class LLMAdapter:
     """Single gateway for Gemini 4 Carbon, local Ollama fallback, and MOCK_AI fixtures."""
 
-    def __init__(self, settings: Settings | None = None) -> None:
+    def __init__(
+        self,
+        settings: Settings | None = None,
+        live_caller: LiveCallerFn | None = None,
+    ) -> None:
         self._settings = settings or get_settings()
+        self._live_caller = live_caller
 
     @property
     def active_model(self) -> str:
@@ -78,9 +95,10 @@ class LLMAdapter:
             )
 
     async def complete(self, request: LLMRequest) -> LLMResponse:
-        """Execute deterministic mock completion or live LiteLLM text/vision completion."""
+        """Execute deterministic mock completion or live LiteLLM call with bounded failover."""
         started = time.perf_counter()
         assembled_user_message = request.assemble_user_message()
+        collector = get_telemetry_collector()
 
         if self._settings.mock_ai:
             frame_sig = f"frames={len(request.image_b64_jpegs)}"
@@ -88,7 +106,23 @@ class LLMAdapter:
                 task_name=request.task_name,
                 prompt_payload=f"{request.system_prompt}\n{assembled_user_message}\n{frame_sig}",
             )
+            est_prompt = estimate_token_count(f"{request.system_prompt}\n{assembled_user_message}")
+            est_comp = estimate_token_count(content)
+            est_cost = estimate_gemini_carbon_cost(est_prompt, est_comp)
             elapsed_ms = round((time.perf_counter() - started) * 1000.0, 3)
+
+            collector.record_llm_span(
+                name=request.task_name,
+                model=self.active_model,
+                provider="mock",
+                duration_ms=elapsed_ms,
+                prompt_tokens=est_prompt,
+                completion_tokens=est_comp,
+                actual_cost_usd=0.0,
+                estimated_live_cost_usd=est_cost,
+                fallback_triggered=False,
+                attributes={"prompt_preview": assembled_user_message[:200]},
+            )
             return LLMResponse(
                 content=content,
                 model=self.active_model,
@@ -98,11 +132,21 @@ class LLMAdapter:
                 prompt_tokens=0,
                 completion_tokens=0,
                 cost_usd=0.0,
+                estimated_live_cost_usd=est_cost,
+                fallback_used=False,
                 latency_ms=elapsed_ms,
             )
 
         self._validate_live_config()
-        import litellm
+        if self._live_caller is not None:
+            caller: Any = self._live_caller
+        else:
+            import os
+
+            os.environ.setdefault("LITELLM_LOCAL_MODEL_COST_MAP", "True")
+            import litellm
+
+            caller = litellm.acompletion
 
         user_content: str | list[dict[str, Any]]
         if request.image_b64_jpegs:
@@ -134,7 +178,49 @@ class LLMAdapter:
         else:
             kwargs["api_key"] = self._settings.gemini_api_key
 
-        raw_response = await litellm.acompletion(**kwargs)
+        try:
+            raw_response = await asyncio.wait_for(
+                caller(kwargs) if self._live_caller else caller(**kwargs),
+                timeout=self._settings.llm_timeout_seconds,
+            )
+        except Exception as primary_exc:
+            if not self._settings.enable_provider_fallback:
+                raise
+            # Circuit-break to deterministic local degraded fixture so workers never crash
+            content, fixture_id = render_mock_completion(
+                task_name=request.task_name,
+                prompt_payload=f"{request.system_prompt}\n{assembled_user_message}\nfallback",
+            )
+            elapsed_ms = round((time.perf_counter() - started) * 1000.0, 3)
+            collector.record_llm_span(
+                name=request.task_name,
+                model=self._settings.fallback_local_model,
+                provider="fallback_degraded",
+                duration_ms=elapsed_ms,
+                prompt_tokens=0,
+                completion_tokens=0,
+                actual_cost_usd=0.0,
+                estimated_live_cost_usd=0.0,
+                fallback_triggered=True,
+                attributes={
+                    "primary_error": type(primary_exc).__name__,
+                    "prompt_preview": assembled_user_message[:200],
+                },
+            )
+            return LLMResponse(
+                content=content,
+                model=self._settings.fallback_local_model,
+                provider="fallback_degraded",
+                mock=False,
+                fixture_id=fixture_id,
+                prompt_tokens=0,
+                completion_tokens=0,
+                cost_usd=0.0,
+                estimated_live_cost_usd=0.0,
+                fallback_used=True,
+                latency_ms=elapsed_ms,
+            )
+
         elapsed_ms = round((time.perf_counter() - started) * 1000.0, 3)
         choice_content = str(raw_response.choices[0].message.content or "")
         usage = getattr(raw_response, "usage", None)
@@ -142,9 +228,28 @@ class LLMAdapter:
         completion_tokens = int(getattr(usage, "completion_tokens", 0) or 0)
 
         try:
+            import os
+
+            os.environ.setdefault("LITELLM_LOCAL_MODEL_COST_MAP", "True")
+            import litellm
+
             computed_cost = float(litellm.completion_cost(completion_response=raw_response) or 0.0)
         except Exception:
-            computed_cost = 0.0
+            computed_cost = estimate_gemini_carbon_cost(prompt_tokens, completion_tokens)
+
+        clean_cost = max(0.0, round(computed_cost, 6))
+        collector.record_llm_span(
+            name=request.task_name,
+            model=self.active_model,
+            provider=self._settings.llm_provider,
+            duration_ms=elapsed_ms,
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
+            actual_cost_usd=clean_cost,
+            estimated_live_cost_usd=clean_cost,
+            fallback_triggered=False,
+            attributes={"prompt_preview": assembled_user_message[:200]},
+        )
 
         return LLMResponse(
             content=choice_content,
@@ -154,6 +259,8 @@ class LLMAdapter:
             fixture_id=None,
             prompt_tokens=prompt_tokens,
             completion_tokens=completion_tokens,
-            cost_usd=max(0.0, round(computed_cost, 6)),
+            cost_usd=clean_cost,
+            estimated_live_cost_usd=clean_cost,
+            fallback_used=False,
             latency_ms=elapsed_ms,
         )

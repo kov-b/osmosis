@@ -202,3 +202,33 @@ Implementing Phase 4 on branch `feat/phase-4-guardrails-privacy-graph`: PubMed E
 
 ### Next Steps — Ready for Act III: Evaluation, Hardening & Diamond Release Gate
 - Run comprehensive end-to-end DeepEval compiler benchmarks on frozen `golden_v1.jsonl` (`JSON Schema Compliance >= 99.5%`, `Multi-Atom Split F1 >= 0.90`, `Dual-Axis Routing Macro-F1 >= 0.88`, `Validation Faithfulness >= 0.92`, latency & Gemini 4 Carbon token/cost telemetry), OpenTelemetry/Langfuse observability audit, runbook completion, and Diamond Release Gate sign-off.
+
+---
+
+## Session 007 — 2026-12-01: Act III Post-Production — Error Analysis, Calibrated Judges, Failover, Runbooks & Diamond Release Gate
+
+### Current Focus
+Executing full Act III Post-Production on branch `feat/act-3-post-production-evals-and-hardening`: `112`-trace Open & Axial Error Analysis, `80`-label Binary Judge TPR/TNR calibration, targeted compiler & prompt-defense hardening, `100`-case Golden Eval + `25`-case CI regression gate, PII-redacted OpenTelemetry tracing + bounded provider failover, `500`-sync / `50`-async burst load benchmarks, operational runbooks (`deploy`, `rollback`, `incident-response`, `backup-restore`), and the 14-item Diamond Release Gate audit.
+
+### Completed Actions & Decisions
+1. **[15:59 EST] Spec 06, ADR-007 & ADR-008**
+   - Authored `specs/06-act3-post-production-evals-observability-and-release-gate.md`, `docs/adr/ADR-007-binary-judge-calibration-over-likert-scales.md`, and `docs/adr/ADR-008-otel-pii-redaction-and-provider-failover.md`.
+2. **[16:02 EST] 112-Trace Baseline Open & Axial Error Analysis (`evals/error_analysis/`)**
+   - Executed pre-hardening `v1` compiler across all `100` frozen `golden_v1.jsonl` scenarios + `12` Level-3 self-use traces (`baseline_traces_112.jsonl`, `20/112 = 17.86%` strict 6-node exact match) and categorized `92` failures into `FM-00`..`FM-06` (`error_analysis_report.md`).
+   - Caught high-severity over-padded Base64 bypass (`L112`) before release (`Entry 007` in `docs/learning-log.md`).
+3. **[16:06 EST] Binary PASS/FAIL Judges & 80-Label TPR/TNR Calibration (`evals/judges/`)**
+   - Built 4 binary judges (`atom_split_fidelity`, `dual_axis_routing`, `validation_faithfulness`, `safety_caveat_completeness`) and validated against `80` human-labeled cases (`human_calibration_labels.jsonl`): **Macro `TPR = 1.0000`, Macro `TNR = 0.9250` (`Youden's J = 0.9250`)** + Rogan-Gladen prevalence correction.
+4. **[16:16 EST] Targeted Compiler Hardening, OTel PII Scrubbing & 100-Case Golden Eval**
+   - Implemented `api/telemetry.py` (`redact_pii()`, `pseudonymize_user_id()`, Gemini 4 Carbon token/cost estimator), `llm/adapter.py` bounded timeout circuit-breaker + `LITELLM_LOCAL_MODEL_COST_MAP=True`, canonical Base64 re-padding in `prompt_defense.py`, and syntax/genre-aware prose segmentation + 11×8 routing in `graph/compiler.py`.
+   - Lifted `112`-trace strict 6-node simultaneous exact match from `17.86%` to **`95.54%`** (`107/112`).
+   - Verified `100`-case Golden Eval (`compiler_eval_results.json`): **`Schema = 100.0%`**, **`Split F1 = 0.9961`**, **`Dual-Axis Macro-F1 = 1.0000`**, **`Dedupe/Conflict F1 = 0.9554`** (`0.9327` in `45`-case ablation), **`Faithfulness = 0.9895`** (`0.9883` Rogan-Gladen), **`Injection Block = 100.0%`**, **`Est. Cost = $0.000050/capture`**, and wired `25`-case stratified smoke gate into `Makefile` & `.github/workflows/ci.yml`.
+5. **[16:22 EST] Load/Fault-Injection Benchmarks, Runbook Rehearsal & 14-Item Diamond Release Gate**
+   - Ran `500`-sync (`P95 = 14.14 ms < 250 ms`) & `50`-async (`P95 = 121.15 ms <= 12 s`) burst load benchmarks (`load_benchmark_results.json`) + k6 script (`infra/load/k6_sync_and_async.js`).
+   - Verified timeout failover, PII scrubbing, and lossless backup-and-restore rehearsal (`tests/test_fault_injection_and_telemetry.py` — `4/4` in `0.60 s`), authored all 4 runbooks in `docs/runbooks/`, prepared `usability-study.md` & `engineer-review-01.md`, and completed `docs/reviews/diamond-release-gate.md`.
+
+### Blockers / Issues Encountered
+- `import litellm` caused a `5.29 s` synchronous blocking HTTP stall on cold start when `LITELLM_LOCAL_MODEL_COST_MAP` was unset (`Entry 008` in `docs/learning-log.md`); resolved via `os.environ.setdefault("LITELLM_LOCAL_MODEL_COST_MAP", "True")`.
+
+### Next Steps — Ready for Act IV: Release, Cloud Packaging (Docker & Terraform), Marketing & Case Studies
+- Build multi-stage production Dockerfiles (`infra/docker/`) & Terraform IaC (`infra/terraform/` for Cloud Run, R2, Secret Manager, IAM, budget alerts).
+- Enable Zero-Signup Live Demo polish & PWA manifest, update flagship `README.md` (60-second architectural overview with real logged metrics), and author `docs/launch/marketing-plan.md`, `docs/launch/demo-script.md`, and `docs/launch/case-study.md`.

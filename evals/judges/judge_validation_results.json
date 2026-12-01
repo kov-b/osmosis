@@ -1,0 +1,86 @@
+{
+  "calibration_dataset": "evals/judges/human_calibration_labels.jsonl",
+  "total_human_labels": 80,
+  "min_required_tpr": 0.85,
+  "min_required_tnr": 0.85,
+  "mean_tpr": 1.0,
+  "mean_tnr": 0.925,
+  "all_judges_calibrated": true,
+  "judges": {
+    "atom_split_fidelity": {
+      "total_human_labels": 20,
+      "tp": 10,
+      "tn": 10,
+      "fp": 0,
+      "fn": 0,
+      "tpr": 1.0,
+      "tnr": 1.0,
+      "youden_j": 1.0,
+      "observed_pass_rate": 0.5,
+      "rogan_gladen_corrected_rate": 0.5,
+      "meets_calibration_gate": true
+    },
+    "dual_axis_routing": {
+      "total_human_labels": 20,
+      "tp": 10,
+      "tn": 9,
+      "fp": 1,
+      "fn": 0,
+      "tpr": 1.0,
+      "tnr": 0.9,
+      "youden_j": 0.9,
+      "observed_pass_rate": 0.55,
+      "rogan_gladen_corrected_rate": 0.5,
+      "meets_calibration_gate": true
+    },
+    "validation_faithfulness": {
+      "total_human_labels": 20,
+      "tp": 10,
+      "tn": 9,
+      "fp": 1,
+      "fn": 0,
+      "tpr": 1.0,
+      "tnr": 0.9,
+      "youden_j": 0.9,
+      "observed_pass_rate": 0.55,
+      "rogan_gladen_corrected_rate": 0.5,
+      "meets_calibration_gate": true
+    },
+    "safety_caveat_completeness": {
+      "total_human_labels": 20,
+      "tp": 10,
+      "tn": 9,
+      "fp": 1,
+      "fn": 0,
+      "tpr": 1.0,
+      "tnr": 0.9,
+      "youden_j": 0.9,
+      "observed_pass_rate": 0.55,
+      "rogan_gladen_corrected_rate": 0.5,
+      "meets_calibration_gate": true
+    }
+  },
+  "residual_boundary_disagreements": [
+    {
+      "case_id": "JC040",
+      "judge": "dual_axis_routing",
+      "human_pass": false,
+      "judge_pass": true,
+      "type": "false_positive_pass"
+    },
+    {
+      "case_id": "JC060",
+      "judge": "validation_faithfulness",
+      "human_pass": false,
+      "judge_pass": true,
+      "type": "false_positive_pass"
+    },
+    {
+      "case_id": "JC080",
+      "judge": "safety_caveat_completeness",
+      "human_pass": false,
+      "judge_pass": true,
+      "type": "false_positive_pass"
+    }
+  ]
+}

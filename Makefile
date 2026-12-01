@@ -52,8 +52,10 @@ test: ## Run deterministic backend pytest suite (MOCK_AI=true) and web unit chec
 test-e2e: ## Run Playwright E2E and Axe WCAG 2.1 AA Dark/Light contrast suite
 	cd $(WEB_DIR) && npm run test:e2e
 
-eval: ## Verify frozen 100-case golden_v1.jsonl integrity, retrieval ablation, and Promptfoo red-team gate
+eval: ## Verify frozen golden_v1.jsonl, judge TPR/TNR calibration, 25-case smoke gate, ablation & Promptfoo
 	cd $(AI_DIR) && MOCK_AI=true uv run --no-sync pytest tests/test_golden_dataset.py tests/test_adapter.py tests/test_langgraph_compiler.py tests/test_phase4_security_and_privacy.py -v
+	cd $(AI_DIR) && MOCK_AI=true uv run --no-sync python ../../evals/judges/validate_judges.py
+	cd $(AI_DIR) && MOCK_AI=true uv run --no-sync python ../../evals/deepeval/run_compiler_eval.py --mode smoke
 	cd $(AI_DIR) && MOCK_AI=true uv run --no-sync python ../../evals/deepeval/run_retrieval_ablation.py > /dev/null
 	cd $(AI_DIR) && MOCK_AI=true uv run --no-sync python ../../evals/promptfoo/run_redteam_gate.py
 

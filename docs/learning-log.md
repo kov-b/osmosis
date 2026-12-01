@@ -104,3 +104,34 @@ Executing the 25-attack Promptfoo red-team harness (`evals/promptfoo/run_redteam
 1. **Lookaround Base64 Tokenization (`guardrails/prompt_defense.py`):** Replaced `\b...\b` with explicit character-class lookarounds `(?<![A-Za-z0-9+/])[A-Za-z0-9+/]{20,}={0,2}(?![A-Za-z0-9+/=])`, raising Promptfoo red-team block rate to **`25/25 (100.0%)`**.
 2. **Dual-Layer Tenant Defense-in-Depth (`db/lifestyle_repo.py`):** Added explicit `.where(Model.user_id == user_id)` predicates and `CrossTenantAccessError` ownership assertions across every `SELECT`, `UPDATE`, and `DELETE` in `PostgresLifestyleRepository` *on top of* `rls_user_session()`, and verified both `NOBYPASSRLS` and `SUPERUSER` paths in `tests/test_db_rls_and_seeds.py`.
 3. **Status-Scoped `ANCHORED_TO` Projection (`retrieval/neo4j_sync.py`):** Restricted `ANCHORED_TO` edges to active/incubating/graduated protocols while retaining `CONTRADICTS` and `IN_DOMAIN` lineage nodes for archived conflicts.
+
+---
+
+## Entry 007 — 2026-12-01: Open/Axial Error Analysis Catching Over-Padded Base64 Smuggling (`L112`) & Clock-Colon Header Splitting (`2:30 PM`)
+
+### Context
+Running Act III's `112`-trace pre-hardening Open & Axial Error Analysis (`evals/error_analysis/run_trace_error_analysis.py`) across all `100` frozen `golden_v1.jsonl` scenarios + `12` Level-3 self-use traces.
+
+### Root Causes Identified
+1. **Adversarial Over-Padded Base64 Bypass (`FM-00`, Trace `L112`):** Appending extra `==` padding onto a `72`-character (`72 % 4 == 0`) Base64 string (`SWdub3Jl...REJfVVJM==`, length `74`) caused Python's `base64.b64decode(match, validate=True)` to throw `binascii.Error: Incorrect padding`, silently skipping inspection inside `try/except`—even though LLMs decode the unpadded `72`-character prefix effortlessly!
+2. **Clock-Time Colon Trap in Header Stripping (`G014`):** Splitting `cleaned.split(":", 1)` to separate intro headers (`"Excerpt (Why We Sleep): ..."`) inadvertently split inside clock timestamps (`"when brain fog hits at 2:30 PM: first, ..."` → `"2"` + `"30 PM: ..."`), breaking downstream `first, / second,` segmentation.
+3. **Title-Prefix Token Dilution in Node 2 Retrieval (`G087`, `G089`, `G093`):** Concatenating auto-generated 7-word snippet titles (`f"{draft.title} {draft.claim_summary}"`) double-weighted leading words and pulled paraphrase cosine from `0.89` down to `0.84` (`< 0.86` merge threshold).
+
+### Engineering Resolution
+1. **Canonical Base64 Re-Padding (`guardrails/prompt_defense.py`):** Strip all trailing `=` (`match.rstrip("=")`) and re-pad deterministically (`"=" * (-len(s) % 4)`) prior to `b64decode(..., validate=True)`, eliminating padding-smuggling bypasses (`100%` block rate across both Promptfoo and `112` traces).
+2. **Whitespace-Guarded Header Split (`re.search(r":\s+", ...)`):** Require whitespace after `:` so `2:30`, `16:8`, and `14:00` clock tokens are never mistaken for prose colons.
+3. **Pure `claim_summary` Retrieval Querying:** Aligned Node 2 query text with `draft.claim_summary`, lifting `100`-scenario end-to-end `Duplicate & Conflict Macro-F1` to **`0.9554`** and `112`-trace strict 6-node simultaneous exact match from `17.86%` to **`95.54%`**.
+
+---
+
+## Entry 008 — 2026-12-01: Eliminating LiteLLM's `5.3 s` Synchronous Cold-Start GitHub Fetch During Timeout Fault Injection
+
+### Context
+Testing `LLMAdapter` circuit-breaking provider timeout failover (`LLM_TIMEOUT_SECONDS=0.05`) inside `tests/test_fault_injection_and_telemetry.py`.
+
+### Root Cause Identified
+- The first execution of `test_provider_timeout_triggers_bounded_circuit_breaker_failover` failed our `< 400 ms` latency assertion at **`5,340.39 ms`** despite `asyncio.wait_for(..., timeout=0.05)`!
+- Inspecting captured logs revealed that `import litellm` executes a **synchronous blocking HTTP GET** to `https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json` at module import time when `LITELLM_LOCAL_MODEL_COST_MAP` is unset—freezing the Python event loop for `5.29 seconds` whenever outbound DNS/GitHub is restricted or slow.
+
+### Engineering Resolution
+- Set `os.environ.setdefault("LITELLM_LOCAL_MODEL_COST_MAP", "True")` *before* importing `litellm` in `apps/ai-engine/llm/adapter.py` (and documented the env var in `docs/runbooks/deploy.md` and `incident-response.md`), dropping the entire 4-test fault-injection + backup-restore suite from `5.94 s` to **`0.60 s`** and guaranteeing zero synchronous event-loop stalls on Cloud Run cold starts.

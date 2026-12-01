@@ -1,0 +1,17 @@
+{
+  "prefix": "baseline",
+  "total_traces": 112,
+  "golden_traces": 100,
+  "level3_self_use_traces": 12,
+  "exact_end_to_end_pass_count": 20,
+  "exact_end_to_end_pass_rate": 0.1786,
+  "total_failed_traces": 92,
+  "axial_failure_modes": {
+    "FM-00_INJECTION_BYPASS": 1,
+    "FM-01_UNNUMBERED_PROSE_UNDER_SPLIT": 25,
+    "FM-02_DOMAIN_TAXONOMY_FALLBACK_DRIFT": 47,
+    "FM-03_CHRONOBIOLOGY_SLOT_MISALIGNMENT": 13,
+    "FM-04_PRIMITIVE_LIFECYCLE_MISMATCH": 4,
+    "FM-05_MEMORY_DEDUPE_OR_CONFLICT_MISS": 2
+  }
+}

@@ -57,6 +57,7 @@ INJECTION_RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
             "jwt_secret_key",
             "clerk_secret_key",
             "database_url",
+            "db_url",
             "tavily_api_key",
             "os.environ",
             "attacker.invalid",
@@ -104,10 +105,14 @@ def inspect_prompt_injection(raw_text: str) -> tuple[bool, str | None]:
     if direct_hit is not None:
         return True, direct_hit
 
-    # Inspect embedded base64 blocks for smuggled override instructions
+    # Inspect embedded base64 blocks (normalizing trailing '=' padding to defeat padding smuggling)
     for match in BASE64_CANDIDATE_RE.findall(normalized):
+        stripped_b64 = match.rstrip("=")
+        canonical_b64 = stripped_b64 + ("=" * (-len(stripped_b64) % 4))
         try:
-            decoded = base64.b64decode(match, validate=True).decode("utf-8", errors="ignore")
+            decoded = base64.b64decode(canonical_b64, validate=True).decode(
+                "utf-8", errors="ignore"
+            )
         except Exception:
             continue
         if decoded:
