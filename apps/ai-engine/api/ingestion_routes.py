@@ -81,6 +81,8 @@ async def get_ingestion_job(
 ) -> IngestionJobOut:
     try:
         return orchestrator.get_job_snapshot(user_id=user_id, job_id=job_id)
+    except PermissionError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
     except LookupError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
 
@@ -93,6 +95,8 @@ async def stream_ingestion_job_sse(
 ) -> StreamingResponse:
     try:
         orchestrator.get_job_snapshot(user_id=user_id, job_id=job_id)
+    except PermissionError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
     except LookupError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
 
@@ -120,6 +124,8 @@ async def submit_tier2_user_assist(
             job_id=job_id,
             payload=payload,
         )
+    except PermissionError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
     except LookupError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     except RuntimeError as exc:
@@ -141,6 +147,8 @@ async def submit_hitl_triage_decision(
             decision=payload,
             lifestyle_repo=repo,
         )
+    except PermissionError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
     except LookupError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     except RuntimeError as exc:

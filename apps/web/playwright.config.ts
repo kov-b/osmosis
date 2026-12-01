@@ -25,7 +25,7 @@ export default defineConfig({
   ],
   webServer: [
     {
-      command: `uv run --directory "${path.join(repoRoot, "apps/ai-engine")}" uvicorn api.main:app --host 127.0.0.1 --port 8100`,
+      command: `uv run --no-sync --directory "${path.join(repoRoot, "apps/ai-engine")}" uvicorn api.main:app --host 127.0.0.1 --port 8100`,
       url: "http://127.0.0.1:8100/health",
       reuseExistingServer: false,
       timeout: 30_000,

@@ -37,7 +37,11 @@ from lifestyle.schemas import (
 
 
 class EntityNotFoundError(LookupError):
-    """Raised when an atom, slot, or domain is not found for the tenant."""
+    """Raised when an atom, slot, or domain does not exist."""
+
+
+class CrossTenantAccessError(PermissionError):
+    """Raised when a caller attempts to access an atom owned by another user (HTTP 403)."""
 
 
 class SlotCapacityConflictError(RuntimeError):
@@ -219,6 +223,12 @@ class LifestyleRepository(Protocol):
         user_id: uuid.UUID,
         atom_id: uuid.UUID,
     ) -> AtomOut: ...
+
+    async def export_user_bundle(self, user_id: uuid.UUID) -> dict[str, list[dict[str, Any]]]: ...
+
+    async def purge_all_user_data(self, user_id: uuid.UUID) -> dict[str, int]: ...
+
+    async def count_user_records(self, user_id: uuid.UUID) -> int: ...
 
     async def dev_reset(
         self,
@@ -557,7 +567,13 @@ class SqliteLifestyleRepository:
                     (str(atom_id), uid),
                 ).fetchone()
                 if row is None:
-                    raise EntityNotFoundError(f"Atom {atom_id} not found for user.")
+                    foreign = conn.execute(
+                        "SELECT 1 FROM knowledge_atoms WHERE id = ?",
+                        (str(atom_id),),
+                    ).fetchone()
+                    if foreign is not None:
+                        raise CrossTenantAccessError("Cross-user atom access forbidden.")
+                    raise EntityNotFoundError(f"Atom {atom_id} not found.")
 
                 current_status = str(row["status"])
                 if current_status not in ("active", "second_nature"):
@@ -656,7 +672,13 @@ class SqliteLifestyleRepository:
                     (str(atom_id), uid),
                 ).fetchone()
                 if row is None:
-                    raise EntityNotFoundError(f"Atom {atom_id} not found for user.")
+                    foreign = conn.execute(
+                        "SELECT 1 FROM knowledge_atoms WHERE id = ?",
+                        (str(atom_id),),
+                    ).fetchone()
+                    if foreign is not None:
+                        raise CrossTenantAccessError("Cross-user atom access forbidden.")
+                    raise EntityNotFoundError(f"Atom {atom_id} not found.")
                 if row["status"] != "incubator":
                     raise SlotCapacityConflictError("Only incubator atoms can be promoted.")
 
@@ -865,6 +887,88 @@ class SqliteLifestyleRepository:
             finally:
                 self._close_if_transient(conn)
 
+    async def export_user_bundle(self, user_id: uuid.UUID) -> dict[str, list[dict[str, Any]]]:
+        with self._lock:
+            conn = self._connect()
+            try:
+                uid = str(user_id)
+                slots = [
+                    dict(r)
+                    for r in conn.execute(
+                        "SELECT * FROM lifestyle_slots WHERE user_id = ? ORDER BY sort_order",
+                        (uid,),
+                    ).fetchall()
+                ]
+                captures = [
+                    dict(r)
+                    for r in conn.execute(
+                        "SELECT * FROM raw_captures WHERE user_id = ? ORDER BY created_at",
+                        (uid,),
+                    ).fetchall()
+                ]
+                atoms = [
+                    dict(r)
+                    for r in conn.execute(
+                        "SELECT * FROM knowledge_atoms WHERE user_id = ? ORDER BY created_at",
+                        (uid,),
+                    ).fetchall()
+                ]
+                events = [
+                    dict(r)
+                    for r in conn.execute(
+                        "SELECT * FROM action_events WHERE user_id = ? ORDER BY occurred_at",
+                        (uid,),
+                    ).fetchall()
+                ]
+                return {
+                    "slots": slots,
+                    "captures": captures,
+                    "atoms": atoms,
+                    "action_events": events,
+                }
+            finally:
+                self._close_if_transient(conn)
+
+    async def purge_all_user_data(self, user_id: uuid.UUID) -> dict[str, int]:
+        with self._lock:
+            conn = self._connect()
+            try:
+                uid = str(user_id)
+                ev_cur = conn.execute("DELETE FROM action_events WHERE user_id = ?", (uid,))
+                at_cur = conn.execute("DELETE FROM knowledge_atoms WHERE user_id = ?", (uid,))
+                cap_cur = conn.execute("DELETE FROM raw_captures WHERE user_id = ?", (uid,))
+                sl_cur = conn.execute("DELETE FROM lifestyle_slots WHERE user_id = ?", (uid,))
+                conn.commit()
+                return {
+                    "action_events": max(0, ev_cur.rowcount),
+                    "atoms": max(0, at_cur.rowcount),
+                    "captures": max(0, cap_cur.rowcount),
+                    "slots": max(0, sl_cur.rowcount),
+                }
+            finally:
+                self._close_if_transient(conn)
+
+    async def count_user_records(self, user_id: uuid.UUID) -> int:
+        with self._lock:
+            conn = self._connect()
+            try:
+                uid = str(user_id)
+                total = 0
+                for tbl in (
+                    "action_events",
+                    "knowledge_atoms",
+                    "raw_captures",
+                    "lifestyle_slots",
+                ):
+                    row = conn.execute(
+                        f"SELECT count(*) AS cnt FROM {tbl} WHERE user_id = ?",
+                        (uid,),
+                    ).fetchone()
+                    total += int(row["cnt"]) if row else 0
+                return total
+            finally:
+                self._close_if_transient(conn)
+
     async def dev_reset(
         self,
         user_id: uuid.UUID,
@@ -960,20 +1064,38 @@ class PostgresLifestyleRepository:
 
         async with rls_user_session(self._sessions, user_id=user_id) as sess:
             existing_slots = (
-                (await sess.execute(select(LifestyleSlot).order_by(LifestyleSlot.sort_order)))
+                (
+                    await sess.execute(
+                        select(LifestyleSlot)
+                        .where(LifestyleSlot.user_id == user_id)
+                        .order_by(LifestyleSlot.sort_order)
+                    )
+                )
                 .scalars()
                 .all()
             )
             if len(existing_slots) < len(SEEDED_CIRCADIAN_SLOTS):
                 await seed_user_lifestyle_slots(sess, user_id=user_id)
                 existing_slots = (
-                    (await sess.execute(select(LifestyleSlot).order_by(LifestyleSlot.sort_order)))
+                    (
+                        await sess.execute(
+                            select(LifestyleSlot)
+                            .where(LifestyleSlot.user_id == user_id)
+                            .order_by(LifestyleSlot.sort_order)
+                        )
+                    )
                     .scalars()
                     .all()
                 )
 
             atoms = (
-                (await sess.execute(select(KnowledgeAtom).order_by(KnowledgeAtom.created_at)))
+                (
+                    await sess.execute(
+                        select(KnowledgeAtom)
+                        .where(KnowledgeAtom.user_id == user_id)
+                        .order_by(KnowledgeAtom.created_at)
+                    )
+                )
                 .scalars()
                 .all()
             )
@@ -1038,7 +1160,10 @@ class PostgresLifestyleRepository:
         async with rls_user_session(self._sessions, user_id=user_id) as sess:
             slot = (
                 await sess.execute(
-                    select(LifestyleSlot).where(LifestyleSlot.slot_key == payload.slot_key)
+                    select(LifestyleSlot).where(
+                        LifestyleSlot.user_id == user_id,
+                        LifestyleSlot.slot_key == payload.slot_key,
+                    )
                 )
             ).scalar_one_or_none()
             if slot is None:
@@ -1048,6 +1173,7 @@ class PostgresLifestyleRepository:
                 (
                     await sess.execute(
                         select(KnowledgeAtom).where(
+                            KnowledgeAtom.user_id == user_id,
                             KnowledgeAtom.slot_id == slot.id,
                             KnowledgeAtom.status == "active",
                             KnowledgeAtom.primitive_type != "mental_model",
@@ -1114,6 +1240,8 @@ class PostgresLifestyleRepository:
             atom = await sess.get(KnowledgeAtom, atom_id)
             if atom is None:
                 raise EntityNotFoundError(f"Atom {atom_id} not found for user.")
+            if atom.user_id != user_id:
+                raise CrossTenantAccessError("Cross-user atom access forbidden.")
             if atom.status not in ("active", "second_nature"):
                 raise SlotCapacityConflictError(
                     f"Cannot check in atom in status '{atom.status}'; promote to active first."
@@ -1175,6 +1303,8 @@ class PostgresLifestyleRepository:
             atom = await sess.get(KnowledgeAtom, atom_id)
             if atom is None:
                 raise EntityNotFoundError(f"Atom {atom_id} not found for user.")
+            if atom.user_id != user_id:
+                raise CrossTenantAccessError("Cross-user atom access forbidden.")
             if atom.status != "incubator":
                 raise SlotCapacityConflictError("Only incubator atoms can be promoted.")
             if atom.slot_id is None:
@@ -1232,6 +1362,8 @@ class PostgresLifestyleRepository:
             inc_atom = await sess.get(KnowledgeAtom, incubator_atom_id)
             if act_atom is None or inc_atom is None:
                 raise EntityNotFoundError("One or both swap atoms were not found.")
+            if act_atom.user_id != user_id or inc_atom.user_id != user_id:
+                raise CrossTenantAccessError("Cross-user swap access forbidden.")
             if act_atom.status != "active":
                 raise SlotCapacityConflictError("active_atom_id must be currently active.")
             if inc_atom.status != "incubator":
@@ -1270,7 +1402,10 @@ class PostgresLifestyleRepository:
         async with rls_user_session(self._sessions, user_id=user_id) as sess:
             res = await sess.execute(
                 update(LifestyleSlot)
-                .where(LifestyleSlot.slot_key == slot_key)
+                .where(
+                    LifestyleSlot.user_id == user_id,
+                    LifestyleSlot.slot_key == slot_key,
+                )
                 .values(max_active_capacity=max_active_capacity)
             )
             if res.rowcount == 0:  # type: ignore[attr-defined]
@@ -1291,6 +1426,8 @@ class PostgresLifestyleRepository:
             atom = await sess.get(KnowledgeAtom, atom_id)
             if atom is None:
                 raise EntityNotFoundError(f"Atom {atom_id} not found for user.")
+            if atom.user_id != user_id:
+                raise CrossTenantAccessError("Cross-user atom access forbidden.")
             atom.evidence_count = atom.evidence_count + 1
         dashboard = await self._fetch_dashboard_in_tx(user_id)
         return SqliteLifestyleRepository._find_atom_in_dashboard(dashboard, atom_id)
@@ -1304,6 +1441,8 @@ class PostgresLifestyleRepository:
             atom = await sess.get(KnowledgeAtom, atom_id)
             if atom is None:
                 raise EntityNotFoundError(f"Atom {atom_id} not found for user.")
+            if atom.user_id != user_id:
+                raise CrossTenantAccessError("Cross-user atom access forbidden.")
             atom.status = "archived"
             sess.add(
                 ActionEvent(
@@ -1317,6 +1456,77 @@ class PostgresLifestyleRepository:
         dashboard = await self._fetch_dashboard_in_tx(user_id)
         return SqliteLifestyleRepository._find_atom_in_dashboard(dashboard, atom_id)
 
+    async def export_user_bundle(self, user_id: uuid.UUID) -> dict[str, list[dict[str, Any]]]:
+        async with rls_user_session(self._sessions, user_id=user_id) as sess:
+            slots = (
+                (await sess.execute(select(LifestyleSlot).where(LifestyleSlot.user_id == user_id)))
+                .scalars()
+                .all()
+            )
+            caps = (
+                (await sess.execute(select(RawCapture).where(RawCapture.user_id == user_id)))
+                .scalars()
+                .all()
+            )
+            atoms = (
+                (await sess.execute(select(KnowledgeAtom).where(KnowledgeAtom.user_id == user_id)))
+                .scalars()
+                .all()
+            )
+            events = (
+                (await sess.execute(select(ActionEvent).where(ActionEvent.user_id == user_id)))
+                .scalars()
+                .all()
+            )
+            return {
+                "slots": [
+                    {"id": str(s.id), "slot_key": s.slot_key, "label": s.label} for s in slots
+                ],
+                "captures": [
+                    {"id": str(c.id), "source_type": c.source_type, "status": c.status}
+                    for c in caps
+                ],
+                "atoms": [{"id": str(a.id), "title": a.title, "status": a.status} for a in atoms],
+                "action_events": [{"id": str(e.id), "event_type": e.event_type} for e in events],
+            }
+
+    async def purge_all_user_data(self, user_id: uuid.UUID) -> dict[str, int]:
+        async with rls_user_session(self._sessions, user_id=user_id) as sess:
+            ev = await sess.execute(delete(ActionEvent).where(ActionEvent.user_id == user_id))
+            at = await sess.execute(delete(KnowledgeAtom).where(KnowledgeAtom.user_id == user_id))
+            cap = await sess.execute(delete(RawCapture).where(RawCapture.user_id == user_id))
+            sl = await sess.execute(delete(LifestyleSlot).where(LifestyleSlot.user_id == user_id))
+            return {
+                "action_events": int(ev.rowcount or 0),  # type: ignore[attr-defined]
+                "atoms": int(at.rowcount or 0),  # type: ignore[attr-defined]
+                "captures": int(cap.rowcount or 0),  # type: ignore[attr-defined]
+                "slots": int(sl.rowcount or 0),  # type: ignore[attr-defined]
+            }
+
+    async def count_user_records(self, user_id: uuid.UUID) -> int:
+        async with rls_user_session(self._sessions, user_id=user_id) as sess:
+            c1 = len(
+                (await sess.execute(select(ActionEvent).where(ActionEvent.user_id == user_id)))
+                .scalars()
+                .all()
+            )
+            c2 = len(
+                (await sess.execute(select(KnowledgeAtom).where(KnowledgeAtom.user_id == user_id)))
+                .scalars()
+                .all()
+            )
+            c3 = len(
+                (await sess.execute(select(RawCapture).where(RawCapture.user_id == user_id)))
+                .scalars()
+                .all()
+            )
+            c4 = len(
+                (await sess.execute(select(LifestyleSlot).where(LifestyleSlot.user_id == user_id)))
+                .scalars()
+                .all()
+            )
+            return c1 + c2 + c3 + c4
+
     async def dev_reset(
         self,
         user_id: uuid.UUID,
@@ -1329,13 +1539,20 @@ class PostgresLifestyleRepository:
             }
 
         async with rls_user_session(self._sessions, user_id=user_id) as sess:
-            await sess.execute(delete(ActionEvent))
-            await sess.execute(delete(KnowledgeAtom))
-            await sess.execute(delete(RawCapture))
-            await sess.execute(delete(LifestyleSlot))
+            await sess.execute(delete(ActionEvent).where(ActionEvent.user_id == user_id))
+            await sess.execute(delete(KnowledgeAtom).where(KnowledgeAtom.user_id == user_id))
+            await sess.execute(delete(RawCapture).where(RawCapture.user_id == user_id))
+            await sess.execute(delete(LifestyleSlot).where(LifestyleSlot.user_id == user_id))
             await seed_user_lifestyle_slots(sess, user_id=user_id)
             slots = {
-                s.slot_key: s for s in (await sess.execute(select(LifestyleSlot))).scalars().all()
+                s.slot_key: s
+                for s in (
+                    await sess.execute(
+                        select(LifestyleSlot).where(LifestyleSlot.user_id == user_id)
+                    )
+                )
+                .scalars()
+                .all()
             }
 
             for item in seed_atoms:

@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, status
 
 from api.config import Settings, get_settings
 from db.lifestyle_repo import (
+    CrossTenantAccessError,
     EntityNotFoundError,
     InvalidDomainInputError,
     LifestyleRepository,
@@ -100,6 +101,8 @@ async def check_in_atom(
 ) -> CheckInResponse:
     try:
         return await repo.check_in_atom(user_id, atom_id, completed=payload.completed)
+    except CrossTenantAccessError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
     except EntityNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     except SlotCapacityConflictError as exc:
@@ -114,6 +117,8 @@ async def promote_atom(
 ) -> AtomOut:
     try:
         return await repo.promote_incubator_atom(user_id, atom_id)
+    except CrossTenantAccessError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
     except EntityNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     except SlotCapacityConflictError as exc:
@@ -132,6 +137,8 @@ async def swap_habits(
             active_atom_id=payload.active_atom_id,
             incubator_atom_id=payload.incubator_atom_id,
         )
+    except CrossTenantAccessError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
     except EntityNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     except SlotCapacityConflictError as exc:
@@ -164,8 +171,10 @@ async def dev_reset_state(
             detail="dev-reset is strictly restricted to MOCK_AI=true local/CI harness runs.",
         )
     from api.ingestion_routes import get_ingestion_orchestrator
+    from api.privacy_routes import get_r2_artifact_store
 
     get_ingestion_orchestrator(cfg, repo).reset_for_tests()
+    get_r2_artifact_store(repo).purge_user_prefix(user_id)
     try:
         return await repo.dev_reset(user_id, payload.seed_atoms)
     except InvalidDomainInputError as exc:

@@ -84,6 +84,11 @@ jobs:
       - name: Unit, RLS Database & Frozen Golden Dataset Tests (MOCK_AI=true)
         run: uv run pytest -v
 
+      - name: Retrieval Ablation & Promptfoo 100% Red-Team Gate
+        run: |
+          uv run python ../../evals/deepeval/run_retrieval_ablation.py
+          uv run python ../../evals/promptfoo/run_redteam_gate.py
+
   web:
     name: Web App (Node 22, ESLint, TypeScript, Unit, Next Build)
     runs-on: ubuntu-latest

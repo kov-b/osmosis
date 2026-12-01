@@ -6,6 +6,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field
 
 from api.config import Settings, get_settings
+from guardrails.prompt_defense import sanitize_untrusted_xml
 from llm.fixtures import render_mock_completion
 
 
@@ -14,9 +15,8 @@ class AdapterConfigurationError(RuntimeError):
 
 
 def wrap_untrusted_source(raw_text: str) -> str:
-    """Escape XML closing delimiters and wrap untrusted external content safely."""
-    sanitized = raw_text.replace("</untrusted_source>", "&lt;/untrusted_source&gt;")
-    return f"<untrusted_source>\n{sanitized}\n</untrusted_source>"
+    """Normalize invisible Unicode, escape XML delimiters, and wrap in <untrusted_source>."""
+    return sanitize_untrusted_xml(raw_text)
 
 
 class LLMRequest(BaseModel):

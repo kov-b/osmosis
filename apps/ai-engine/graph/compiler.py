@@ -13,7 +13,9 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from api.config import Settings
 from db.lifestyle_repo import LifestyleRepository
+from guardrails.grounded_validator import validate_claim_by_domain_lens
 from guardrails.nli_judge import evaluate_dedupe_or_conflict
+from guardrails.prompt_defense import inspect_prompt_injection
 from lifestyle.schemas import PrimitiveType, ValidationLens
 from llm.adapter import LLMAdapter, LLMRequest
 from retrieval.embeddings import embed_text
@@ -82,8 +84,8 @@ class CompilationState(TypedDict, total=False):
 
 
 def detect_prompt_injection(raw_text: str) -> bool:
-    low = raw_text.lower()
-    return any(sig in low for sig in INJECTION_SIGNATURES)
+    blocked, _ = inspect_prompt_injection(raw_text)
+    return blocked
 
 
 def _classify_single_segment(segment: str, idx: int) -> AtomDraft:
@@ -398,25 +400,31 @@ class LangGraphLifestyleCompiler:
 
     async def _node_4_grounded_validator(self, state: CompilationState) -> dict[str, Any]:
         drafts = [AtomDraft.model_validate(d) for d in state.get("atom_drafts", [])]
-        raw_low = state.get("untrusted_raw_text", "").lower()
+        raw_full = state.get("untrusted_raw_text", "")
         val_map: dict[str, dict[str, Any]] = {}
 
         for draft in drafts:
-            seg_low = f"{draft.title} {draft.claim_summary}".lower()
-            hype = any(sig in seg_low or sig in raw_low for sig in HYPE_SIGNATURES)
-            caveat: str | None = None
-            if hype:
-                caveat = (
-                    "Empirical caution: Contains unverified high-risk or clickbait claims. "
-                    "Downgraded to bounded Incubator Experiment; consult a clinician."
-                )
-            elif any(k in seg_low for k in ("tretinoin", "retinoid", "spf", "glycolic", "acid")):
-                caveat = "Pair topical actives with daily broad-spectrum SPF 50 sunscreen."
-
+            verdict = await validate_claim_by_domain_lens(
+                title=draft.title,
+                claim_summary=f"{draft.claim_summary}\n{raw_full[:300]}",
+                validation_lens=draft.validation_lens,
+                settings=self._settings,
+            )
             val_map[draft.draft_id] = {
-                "validation_lens": draft.validation_lens,
-                "hype_flagged": hype,
-                "safety_caveat": caveat,
+                "validation_lens": verdict.validation_lens,
+                "hype_flagged": verdict.hype_flagged,
+                "red_flag_warning": verdict.red_flag_warning,
+                "safety_caveat": verdict.safety_caveat,
+                "evidence_badge": verdict.evidence_badge,
+                "citations": [
+                    {
+                        "source": c.source,
+                        "identifier": c.identifier,
+                        "title": c.title,
+                        "url": c.url,
+                    }
+                    for c in verdict.citations
+                ],
             }
         return {"validation_verdicts": val_map}
 
@@ -443,7 +451,10 @@ class LangGraphLifestyleCompiler:
                     "slot_key": draft.slot_key,
                     "primitive_type": prim,
                     "validation_lens": val.get("validation_lens", draft.validation_lens),
+                    "red_flag_warning": val.get("red_flag_warning"),
                     "safety_caveat": val.get("safety_caveat"),
+                    "evidence_badge": val.get("evidence_badge", "Empirical Protocol"),
+                    "citations": val.get("citations", []),
                     "hype_flagged": hype,
                     "extracted_preview": raw_preview,
                     "memory_action": mem.get("memory_action", "new_atom"),

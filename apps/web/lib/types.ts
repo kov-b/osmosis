@@ -123,6 +123,13 @@ export type ConflictResolution =
   | "run_experiment"
   | "keep_existing";
 
+export interface CitationItem {
+  readonly source: string;
+  readonly identifier: string;
+  readonly title: string;
+  readonly url: string;
+}
+
 export interface StagedAtomProposal {
   readonly draft_id?: string;
   readonly title: string;
@@ -132,7 +139,10 @@ export interface StagedAtomProposal {
   readonly slot_key: string;
   readonly primitive_type: PrimitiveType;
   readonly validation_lens: ValidationLens;
+  readonly red_flag_warning?: string | null;
   readonly safety_caveat: string | null;
+  readonly evidence_badge?: string;
+  readonly citations?: CitationItem[];
   readonly hype_flagged: boolean;
   readonly extracted_preview: string;
   readonly memory_action?: MemoryAction;
@@ -181,4 +191,55 @@ export interface TriageDecisionResult {
   readonly job: IngestionJobSnapshot;
   readonly committed: ManualCaptureResult | null;
   readonly committed_atoms?: AtomItem[];
+}
+
+export interface GraphNodeItem {
+  readonly id: string;
+  readonly label: string;
+  readonly kind: "atom" | "slot" | "domain";
+  readonly status: string;
+}
+
+export interface GraphEdgeItem {
+  readonly id: string;
+  readonly source: string;
+  readonly target: string;
+  readonly relationship:
+    | "ANCHORED_TO"
+    | "IN_DOMAIN"
+    | "CONTRADICTS"
+    | "REINFORCES";
+  readonly note: string | null;
+}
+
+export interface GraphExplorerData {
+  readonly user_id: string;
+  readonly nodes: GraphNodeItem[];
+  readonly edges: GraphEdgeItem[];
+  readonly contradiction_edge_count: number;
+  readonly anchor_edge_count: number;
+}
+
+export interface UserDataExportBundle {
+  readonly schema_version: string;
+  readonly user_id: string;
+  readonly exported_at: string;
+  readonly slots: Record<string, unknown>[];
+  readonly captures: Record<string, unknown>[];
+  readonly atoms: Record<string, unknown>[];
+  readonly action_events: Record<string, unknown>[];
+  readonly graph: GraphExplorerData;
+}
+
+export interface CascadingDeleteReceipt {
+  readonly user_id: string;
+  readonly deleted_at: string;
+  readonly deleted_captures: number;
+  readonly deleted_atoms: number;
+  readonly deleted_action_events: number;
+  readonly deleted_slots: number;
+  readonly deleted_graph_entities: number;
+  readonly deleted_r2_objects: number;
+  readonly deleted_jobs: number;
+  readonly residual_records_remaining: number;
 }

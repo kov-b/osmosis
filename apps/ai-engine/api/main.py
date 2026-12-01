@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from api.config import Settings, get_settings
 from api.ingestion_routes import router as ingestion_router
 from api.lifestyle_routes import router as lifestyle_router
+from api.privacy_routes import router as privacy_router
 from llm.adapter import AdapterConfigurationError, LLMAdapter, LLMRequest, LLMResponse
 
 SettingsDep = Annotated[Settings, Depends(get_settings)]
@@ -57,6 +58,7 @@ def create_app() -> FastAPI:
 
     app.include_router(lifestyle_router)
     app.include_router(ingestion_router)
+    app.include_router(privacy_router)
 
     @app.get("/health", response_model=HealthResponse, tags=["system"])
     async def health(cfg: SettingsDep) -> HealthResponse:

@@ -2,9 +2,11 @@ import { resolveApiBaseUrl } from "./config";
 import type {
   AssistMode,
   AtomItem,
+  CascadingDeleteReceipt,
   CheckInResult,
   ConflictResolution,
   DashboardData,
+  GraphExplorerData,
   IngestionJobSnapshot,
   LifestyleSlotItem,
   ManualCapturePayload,
@@ -13,6 +15,7 @@ import type {
   SwapResult,
   TriageDecisionResult,
   UrlCaptureAccepted,
+  UserDataExportBundle,
 } from "./types";
 
 export function getJobStreamUrl(jobId: string): string {
@@ -139,5 +142,19 @@ export function submitJobTriage(
   return requestJson<TriageDecisionResult>(`/v1/jobs/${jobId}/triage`, {
     method: "POST",
     body: JSON.stringify(payload),
+  });
+}
+
+export function fetchRelationshipGraph(): Promise<GraphExplorerData> {
+  return requestJson<GraphExplorerData>("/v1/lifestyle/graph");
+}
+
+export function fetchUserDataExport(): Promise<UserDataExportBundle> {
+  return requestJson<UserDataExportBundle>("/v1/lifestyle/export");
+}
+
+export function triggerCascadingDelete(): Promise<CascadingDeleteReceipt> {
+  return requestJson<CascadingDeleteReceipt>("/v1/lifestyle/data", {
+    method: "DELETE",
   });
 }

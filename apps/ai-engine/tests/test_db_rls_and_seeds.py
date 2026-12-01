@@ -17,7 +17,11 @@ from sqlalchemy import select, text
 from sqlalchemy.exc import ProgrammingError
 
 from api.config import Settings
-from db.lifestyle_repo import PostgresLifestyleRepository
+from db.lifestyle_repo import (
+    CrossTenantAccessError,
+    EntityNotFoundError,
+    PostgresLifestyleRepository,
+)
 from db.models import ActionEvent, KnowledgeAtom, LifestyleSlot, RawCapture, TaxonomyNode
 from db.seeds import SEEDED_CIRCADIAN_SLOTS, SEEDED_DOMAINS, seed_all
 from db.session import build_async_engine, build_session_factory, rls_user_session
@@ -394,5 +398,43 @@ async def test_alembic_migration_idempotent_seeds_and_rls_isolation(
             )
             assert resumed["triage_resolution"] == {"action": "approve"}
             assert await pg_compiler.get_checkpoint_next_nodes(tid) == ()
+
+        # 7. Verify Phase 4 Defense-in-Depth Tenant Guard, Export & Zero-Residual Cascade on PG16
+        t2_created = await pg_repo.create_manual_capture(
+            tenant_2,
+            ManualCaptureRequest(
+                title="Tenant 2 Isolated Protocol",
+                claim_summary="Must survive tenant_1 cascading delete untouched.",
+                domain_slug="sleep-circadian",
+                slot_key="upon_waking",
+                primitive_type="micro_habit",
+            ),
+        )
+        # Under NOBYPASSRLS role (`osmosis_app_rls`), kernel RLS hides tenant_1's row completely
+        with pytest.raises(EntityNotFoundError):
+            await pg_repo.check_in_atom(tenant_2, created.atom.id, completed=True)
+
+        # Even if connected as SUPERUSER (bypassing RLS), app-layer raises CrossTenantAccessError
+        admin_repo = PostgresLifestyleRepository(admin_url)
+        try:
+            with pytest.raises(CrossTenantAccessError):
+                await admin_repo.check_in_atom(tenant_2, created.atom.id, completed=True)
+        finally:
+            await admin_repo.close()
+
+        exported_t1 = await pg_repo.export_user_bundle(tenant_1)
+        assert len(exported_t1["atoms"]) == 1
+        assert len(exported_t1["action_events"]) == 1
+
+        deleted_counts = await pg_repo.purge_all_user_data(tenant_1)
+        assert deleted_counts["atoms"] == 1
+        assert deleted_counts["captures"] == 1
+        assert deleted_counts["action_events"] == 1
+        assert deleted_counts["slots"] == 8
+        assert await pg_repo.count_user_records(tenant_1) == 0
+
+        # Tenant 2 remains completely intact
+        assert (await pg_repo.get_dashboard(tenant_2)).stats.total_active_habits == 1
+        assert t2_created.atom.id is not None
     finally:
         await pg_repo.close()

@@ -3,10 +3,12 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   fetchDashboard,
+  fetchUserDataExport,
   promoteIncubatorAtom,
   submitCheckIn,
   submitHabitSwap,
   submitManualCapture,
+  triggerCascadingDelete,
   updateSlotCapacity,
 } from "../lib/api";
 import type {
@@ -16,13 +18,16 @@ import type {
   ManualCapturePayload,
 } from "../lib/types";
 import { HabitSwapModal } from "./HabitSwapModal";
+import { KnowledgeGraphExplorer } from "./KnowledgeGraphExplorer";
 import { ManualCaptureModal } from "./ManualCaptureModal";
 import { SocialLinkIntakePanel } from "./SocialLinkIntakePanel";
 import { TaxonomyBentoExplorer } from "./TaxonomyBentoExplorer";
 
 export function LifestyleWorkspace() {
   const [theme, setTheme] = useState<"dark" | "light">("dark");
-  const [activeTab, setActiveTab] = useState<"flow" | "taxonomy">("flow");
+  const [activeTab, setActiveTab] = useState<"flow" | "taxonomy" | "graph">(
+    "flow"
+  );
   const [dashboard, setDashboard] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [busy, setBusy] = useState<boolean>(false);
@@ -31,6 +36,8 @@ export function LifestyleWorkspace() {
     useState<AtomItem | null>(null);
   const [captureOpen, setCaptureOpen] = useState<boolean>(false);
   const [swapCandidate, setSwapCandidate] = useState<AtomItem | null>(null);
+  const [deleteModalOpen, setDeleteModalOpen] = useState<boolean>(false);
+  const [graphRefreshKey, setGraphRefreshKey] = useState<number>(0);
 
   const loadDashboard = useCallback(async () => {
     try {
@@ -156,6 +163,61 @@ export function LifestyleWorkspace() {
     }
   };
 
+  const handleExportData = async () => {
+    setBusy(true);
+    try {
+      const bundle = await fetchUserDataExport();
+      if (
+        typeof window !== "undefined" &&
+        typeof URL.createObjectURL === "function"
+      ) {
+        const blob = new Blob([JSON.stringify(bundle, null, 2)], {
+          type: "application/json",
+        });
+        const href = URL.createObjectURL(blob);
+        try {
+          const anchor = document.createElement("a");
+          anchor.href = href;
+          anchor.download = `osmosis-export-${bundle.user_id}.json`;
+          document.body.appendChild(anchor);
+          anchor.click();
+          document.body.removeChild(anchor);
+        } finally {
+          URL.revokeObjectURL(href);
+        }
+      }
+      setBannerMessage(
+        `Exported portable JSON archive (${bundle.atoms.length} atoms, ${bundle.captures.length} captures).`
+      );
+    } catch (err) {
+      setBannerMessage(
+        err instanceof Error ? err.message : "Data export failed."
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleConfirmCascadeDelete = async () => {
+    setBusy(true);
+    try {
+      const receipt = await triggerCascadingDelete();
+      setDeleteModalOpen(false);
+      setGraduationCandidate(null);
+      setGraphRefreshKey((prev) => prev + 1);
+      await loadDashboard();
+      setBannerMessage(
+        `Cascading delete complete — ${receipt.residual_records_remaining} residual records remaining across DB, Neo4j, R2 & caches.`
+      );
+    } catch (err) {
+      setBannerMessage(
+        err instanceof Error ? err.message : "Cascading delete failed."
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const resolveSwapTargetSlot = (
     inc: AtomItem | null
   ): LifestyleSlotItem | null => {
@@ -180,7 +242,27 @@ export function LifestyleWorkspace() {
           </h1>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            disabled={busy}
+            data-testid="export-data-btn"
+            onClick={() => void handleExportData()}
+            className="osm-btn-secondary rounded-xl px-3 py-2 text-xs font-semibold sm:text-sm"
+          >
+            Export My Data (JSON)
+          </button>
+
+          <button
+            type="button"
+            disabled={busy}
+            data-testid="open-delete-modal-btn"
+            onClick={() => setDeleteModalOpen(true)}
+            className="osm-btn-secondary rounded-xl px-3 py-2 text-xs font-semibold sm:text-sm"
+          >
+            Delete All My Data
+          </button>
+
           <button
             type="button"
             data-testid="theme-toggle-btn"
@@ -259,6 +341,7 @@ export function LifestyleWorkspace() {
           slots={dashboard.slots}
           onRoutineMutated={async (msg) => {
             setBannerMessage(msg);
+            setGraphRefreshKey((prev) => prev + 1);
             await loadDashboard();
           }}
         />
@@ -334,12 +417,35 @@ export function LifestyleWorkspace() {
         >
           Life Taxonomy Bento (11 Domains)
         </button>
+        <button
+          role="tab"
+          type="button"
+          id="tab-graph"
+          aria-selected={activeTab === "graph"}
+          aria-controls="panel-graph"
+          data-testid="tab-graph-explorer"
+          onClick={() => setActiveTab("graph")}
+          className={`${
+            activeTab === "graph" ? "osm-btn-primary" : "osm-btn-secondary"
+          } rounded-xl px-4 py-2 text-sm font-semibold`}
+        >
+          Relationship Graph (Neo4j)
+        </button>
       </div>
 
       {loading || !dashboard ? (
         <p className="osm-muted mt-8 text-sm">
           Loading circadian slots and taxonomy...
         </p>
+      ) : activeTab === "graph" ? (
+        <div
+          id="panel-graph"
+          role="tabpanel"
+          aria-labelledby="tab-graph"
+          className="mt-6"
+        >
+          <KnowledgeGraphExplorer key={graphRefreshKey} />
+        </div>
       ) : activeTab === "taxonomy" ? (
         <div
           id="panel-taxonomy"
@@ -627,6 +733,61 @@ export function LifestyleWorkspace() {
         onClose={() => setSwapCandidate(null)}
         onConfirmSwap={handleConfirmSwap}
       />
+
+      {deleteModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+          onClick={() => !busy && setDeleteModalOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="privacy-delete-modal-title"
+            data-testid="privacy-delete-modal"
+            onClick={(e) => e.stopPropagation()}
+            className="osm-card w-full max-w-md space-y-4 rounded-2xl p-6 shadow-2xl"
+          >
+            <div>
+              <span className="osm-badge-amber rounded-full px-2.5 py-0.5 text-xs font-bold uppercase">
+                GDPR / CCPA Cascading Purge
+              </span>
+              <h2
+                id="privacy-delete-modal-title"
+                className="mt-2 text-lg font-extrabold"
+              >
+                Delete All My Data Permanently?
+              </h2>
+              <p className="osm-muted mt-1 text-xs leading-relaxed">
+                This action atomically purges all raw captures, compiled
+                knowledge atoms, pgvector embeddings, circadian action events,
+                Neo4j relationship edges, R2 object blobs, and ingestion job
+                caches for your user account, leaving 0 residual records.
+              </p>
+            </div>
+
+            <div className="flex justify-end gap-3 pt-2">
+              <button
+                type="button"
+                disabled={busy}
+                data-testid="cancel-cascade-delete-btn"
+                onClick={() => setDeleteModalOpen(false)}
+                className="osm-btn-secondary rounded-lg px-4 py-2 text-xs font-semibold"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                data-testid="confirm-cascade-delete-btn"
+                onClick={() => void handleConfirmCascadeDelete()}
+                className="osm-btn-primary rounded-lg px-4 py-2 text-xs font-bold"
+              >
+                {busy ? "Purging..." : "Confirm Cascading Delete"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
