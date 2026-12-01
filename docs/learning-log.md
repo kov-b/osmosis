@@ -24,3 +24,19 @@ Initializing the Osmosis monorepo on macOS (`aarch64`) where multiple Python 3.x
 - In monorepo Python subprojects built with `hatchling`, never point `project.readme` outside the subproject root (`../../README.md` raises `ValueError: Readme path must be within the project directory`); maintain a focused `README.md` inside `apps/ai-engine/`.
 - Use `Annotated[Settings, Depends(get_settings)]` rather than default-argument `Depends(...)` in FastAPI routes so Ruff `flake8-bugbear` (`B008`) and `mypy --strict` both pass without `# noqa` suppressions.
 - When pairing Node 22 native `--experimental-strip-types` tests with `tsc --noEmit`, enable `"allowImportingTsExtensions": true` in `tsconfig.json` and pin `outputFileTracingRoot` in `next.config.ts` to prevent stray parent-directory lockfiles from skewing Next.js build tracing.
+
+---
+
+## Entry 002 — 2026-11-30: Verifying PostgreSQL Row-Level Security (RLS) Without False Confidence
+
+### Context
+Implementing Act I Gate 0 database foundations (`Alembic 001`, `pgvector`, `tsvector`, `user_id` Row-Level Security, and idempotent reference seeds).
+
+### Root Cause / Risk Identified
+1. **Superuser RLS Trap:** In PostgreSQL, `ALTER TABLE ... FORCE ROW LEVEL SECURITY` enforces policies against the *table owner*, **not** against roles carrying the `SUPERUSER` or `BYPASSRLS` attribute. Running multi-tenant tests connected as default `postgres` superuser gives a 100% false-positive sense of security because `postgres` silently bypasses all RLS policies.
+2. **Sandbox SysV Shared Memory Constraint:** `initdb` allocates System V / POSIX shared memory segments, which macOS seatbelt sandboxes block (`Operation not permitted`), whereas offline DDL verification (`alembic upgrade head --sql`) requires zero IPC.
+
+### Engineering Resolution
+1. **Explicit `NOSUPERUSER NOBYPASSRLS` Verification Role:** `tests/test_db_rls_and_seeds.py` provisions an explicit `osmosis_app_rls` (`NOSUPERUSER NOBYPASSRLS`) role and proves both read isolation (`User B` sees `0` rows across all 4 tables) and write-spoof rejection (`WITH CHECK` raises `ProgrammingError` when `User B` attempts to insert a row stamped with `User A`'s `user_id`).
+2. **Dual-Tier DB Verification:** Split `tests/test_db_rls_and_seeds.py` into (a) an always-on offline DDL invariant check (`vector`, `hnsw`, `gin`, `ENABLE/FORCE ROW LEVEL SECURITY` across all 4 tables) that executes in `<100 ms` inside any restricted sandbox, and (b) full live PostgreSQL 16 + `pgvector` execution locally and via `pgvector/pgvector:pg16` in GitHub Actions CI.
+3. **Cryptographic Golden Dataset Lock:** Locked `evals/datasets/golden_v1.jsonl` (`100` scenarios covering all `11` domains and all `8` circadian slots) behind a SHA-256 assertion (`0322c4db63cc32a72295261afd177b6d37e39affa54b069684d3d85fcb8be528`) in `tests/test_golden_dataset.py` so future prompt-tuning sessions cannot silently edit benchmark expectations.

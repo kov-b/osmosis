@@ -12,13 +12,17 @@
 | 2026-11-30 | Act I Initial Harness | macOS `aarch64`, `TestClient` (`n=100` reqs) | `GET /health` In-Process Latency | `P50: 1.068 ms` / `P95: 1.315 ms` | `PASS` |
 | 2026-11-30 | Act I Initial Harness | macOS `aarch64`, `TestClient` (`n=100` reqs) | `POST /v1/system/mock-smoke` (`LLMAdapter` Mock) | `P50: 1.068 ms` / `P95: 1.272 ms` | `PASS` |
 | 2026-11-30 | Act I Initial Harness | macOS `aarch64`, Node `v22.23.3` | Web Unit Tests (`node --test`, `3` tests) | `101.23 ms` (`3/3` pass) | `PASS` |
-| 2026-11-30 | Act I Initial Harness | macOS `aarch64`, Next.js `15.5.29` | Production Static Build (`apps/web`) | `1805 ms` compile (`103 kB` First Load JS) | `PASS` |
+| 2026-11-30 | Act I Initial Harness | macOS `aarch64`, Next.js `15.5.29` | Production Static Build (`apps/web`) | `1805 ms` cold / `714 ms` incremental (`103 kB` First Load JS) | `PASS` |
+| 2026-11-30 | Act I Gate 0 | PostgreSQL `16` + `pgvector 0.8.7` | Alembic `001` + `seed_all()` Idempotency + Non-Superuser RLS Suite | `2.38 s` (`11` domains, `8` slots, `0` cross-tenant leaks) | `PASS` |
+| 2026-11-30 | Act I Gate 0 | `evals/datasets/golden_v1.jsonl` | Frozen `100`-Scenario Golden Dataset Integrity & SHA-256 Lock | `100` scenarios (`25/25/20/15/15`), `SHA256: 0322c4db63cc...e528` | `FROZEN` |
+| 2026-11-30 | Act I Gate 0 | `gitleaks 8.30.1` | Full Repository Secret Scan (`make secret-scan`) | `198 ms` (`369.42 KB` scanned, `0` leaks) | `PASS` |
+| 2026-11-30 | Act I Gate 0 | Live Two-Process Boot (`:8000` + `:3000`) | `dev-lite` Live HTTP Readiness (`uvicorn` + `next dev`) | API `/health`: `17.09 ms` (`200`), Web `/`: `19.91 ms` (`200`) | `PASS` |
 
 ---
 
 ## 2. Retrieval & Reranking Ablation Ledger (Scheduled: Act II Phase 3)
 
-Dataset: `evals/datasets/golden_v1.jsonl` (`100` frozen scenarios — pending freeze in Act I Step 4).
+Dataset: `evals/datasets/golden_v1.jsonl` (`100` frozen scenarios — `SHA256: 0322c4db63cc32a72295261afd177b6d37e39affa54b069684d3d85fcb8be528`).
 
 | Configuration | Precision@5 | Recall@5 | MRR@10 | Dedupe/Conflict F1 | P95 Retrieval Latency (ms) |
 | :--- | :--- | :--- | :--- | :--- | :--- |

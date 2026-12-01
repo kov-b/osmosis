@@ -15,11 +15,13 @@ concurrency:
 
 jobs:
   secret-hygiene:
-    name: Zero-Secret & Env Hygiene
+    name: Zero-Secret & Gitleaks Scan
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Verify .env files are never tracked
         run: |
@@ -28,15 +30,35 @@ jobs:
             exit 1
           fi
 
+      - name: Run Gitleaks Secret Scanner
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
   ai-engine:
-    name: AI Engine (Python 3.12, Ruff, Mypy, Pytest MOCK_AI)
+    name: AI Engine (Python 3.12, PG16 pgvector RLS, Ruff, Mypy, Pytest, Golden Eval)
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: osmosis_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres -d osmosis_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
     defaults:
       run:
         working-directory: apps/ai-engine
     env:
       MOCK_AI: "true"
       APP_ENV: "test"
+      TEST_DATABASE_URL: "postgresql+psycopg://postgres:postgres@127.0.0.1:5432/osmosis_test"
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -59,7 +81,7 @@ jobs:
       - name: Strict Typecheck with Mypy
         run: uv run mypy .
 
-      - name: Unit & Adapter Smoke Tests (MOCK_AI=true)
+      - name: Unit, RLS Database & Frozen Golden Dataset Tests (MOCK_AI=true)
         run: uv run pytest -v
 
   web:

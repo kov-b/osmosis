@@ -1,4 +1,4 @@
-.PHONY: help setup dev-lite dev-api dev-web lint format typecheck test eval build-web ci deploy
+.PHONY: help setup dev-lite dev-api dev-web migrate seed lint format typecheck test eval secret-scan build-web ci deploy
 
 SHELL := /bin/bash
 AI_DIR := apps/ai-engine
@@ -8,10 +8,10 @@ help: ## Show available Osmosis workflow commands
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-16s\033[0m %s\n", $$1, $$2}'
 
 setup: ## Install Python (uv) and Web (npm) dependencies
-	cd $(AI_DIR) && uv sync --all-extras --dev
+	cd $(AI_DIR) && uv sync --dev
 	cd $(WEB_DIR) && npm install
 
-dev-api: ## Start FastAPI skeleton on :8000 with MOCK_AI=true
+dev-api: ## Start FastAPI service on :8000 with MOCK_AI=true
 	cd $(AI_DIR) && MOCK_AI=true uv run uvicorn api.main:app --reload --host 127.0.0.1 --port 8000
 
 dev-web: ## Start Next.js web app on :3000
@@ -23,6 +23,12 @@ dev-lite: ## Boot lightweight two-process local dev stack (FastAPI + Next.js, MO
 		(cd $(AI_DIR) && MOCK_AI=true uv run uvicorn api.main:app --reload --host 127.0.0.1 --port 8000) & \
 		(cd $(WEB_DIR) && NEXT_PUBLIC_API_BASE_URL=http://127.0.0.1:8000 npm run dev) & \
 		wait
+
+migrate: ## Run Alembic database migrations to head against DATABASE_URL
+	cd $(AI_DIR) && uv run alembic upgrade head
+
+seed: ## Idempotently seed 11 life domains and 8 circadian slots into DATABASE_URL
+	cd $(AI_DIR) && uv run python -m db.seeds
 
 format: ## Auto-format Python code with Ruff
 	cd $(AI_DIR) && uv run ruff format .
@@ -43,15 +49,21 @@ test: ## Run deterministic backend pytest suite (MOCK_AI=true) and web unit chec
 	cd $(AI_DIR) && MOCK_AI=true uv run pytest -v
 	cd $(WEB_DIR) && npm test
 
-eval: ## Run evaluation smoke gate (stubbed in Act I until golden_v1.jsonl is frozen)
-	@echo "[Act I Gate] Golden dataset freeze scheduled in Act I Step 4 (evals/datasets/golden_v1.jsonl)."
-	cd $(AI_DIR) && MOCK_AI=true uv run pytest tests/test_adapter.py -v
+eval: ## Verify frozen 100-case golden_v1.jsonl integrity, dual-axis coverage, and smoke gate
+	cd $(AI_DIR) && MOCK_AI=true uv run pytest tests/test_golden_dataset.py tests/test_adapter.py -v
+
+secret-scan: ## Scan repository for leaked secrets using gitleaks (if installed)
+	@if command -v gitleaks >/dev/null 2>&1; then \
+		gitleaks detect --source . --no-banner -v; \
+	else \
+		echo "gitleaks not found in PATH; skipping local binary scan"; \
+	fi
 
 build-web: ## Verify production Next.js build
 	cd $(WEB_DIR) && npm run build
 
-ci: lint test build-web ## Run full local CI verification gate (lint + typecheck + test + build)
-	@echo "All Act I CI checks passed."
+ci: lint test eval build-web secret-scan ## Run full local CI verification gate
+	@echo "All Act I Gate 0 CI checks passed."
 
 deploy: ## Placeholder deployment target (unlocked in Act IV after Diamond Release Gate)
 	@echo "Deployment is gated behind Act III Diamond Release Gate audit. See docs/runbooks/deploy.md."

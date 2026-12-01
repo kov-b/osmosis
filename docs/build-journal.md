@@ -48,3 +48,39 @@ Executing Act I (Pre-Production, Step 1–4): scaffolding the monorepo directory
 - Provision Neon Postgres (or local Postgres 16+), implement Alembic migration `001` (`raw_captures`, `knowledge_atoms`, `taxonomy_nodes`, `lifestyle_slots`, `action_events`) with `pgvector` + `tsvector` + Row-Level Security (`RLS`) on `user_id`, and write idempotent seed script (`11` domains + `8` circadian slots).
 - Author `ADR-002` (Neon `pgvector` + `tsvector` over standalone vector DB) and `ADR-003` (LangGraph HITL `interrupt()` over autonomous writes).
 - Freeze `evals/datasets/golden_v1.jsonl` (`100` curated scenarios) prior to any prompt tuning or Act II feature code.
+
+---
+
+## Session 002 — 2026-11-30: Completing Act I Pre-Production (DB, RLS, Seeds, ADRs 002–003 & Frozen Golden Eval Set)
+
+### Current Focus
+Completing all remaining Act I Pre-Production (Gate 0) deliverables: authoring `specs/01-database-rls-and-golden-eval.md`, `ADR-002`, `ADR-003`, `docs/reviews/discovery-interviews.md`, implementing SQLAlchemy 2.0 async models + Alembic migration `001` (`pgvector` + `tsvector` + `RLS`) + idempotent `11`-domain/`8`-slot seeds, freezing `evals/datasets/golden_v1.jsonl` (`100` curated cases), and verifying everything end-to-end against real PostgreSQL 16 + `pgvector`.
+
+### Completed Actions & Decisions
+1. **[20:36 EST] Local Database & Security Tooling Audit**
+   - Discovered `postgresql@16`, `pgvector 0.8.7`, and `gitleaks 8.30.1` installed locally.
+   - **Decision:** Rather than mocking RLS in SQLite (which lacks PostgreSQL `ROW LEVEL SECURITY`, `VECTOR`, and `TSVECTOR`), verify Alembic migration `001`, `pgvector` HNSW, `tsvector` GIN, non-superuser RLS tenant isolation, and seed idempotency against a real ephemeral Unix-socket PostgreSQL 16 instance locally and `pgvector/pgvector:pg16` in GitHub Actions CI.
+2. **[20:38 EST] Spec 01, ADR-002, ADR-003 & Discovery Interview Protocol**
+   - Authored `specs/01-database-rls-and-golden-eval.md` defining exact DDL, RLS policies, seed invariants, and `100`-case `golden_v1.jsonl` distribution.
+   - Authored `docs/adr/ADR-002-neon-pgvector-hybrid-over-standalone-vectordb.md` and `docs/adr/ADR-003-langgraph-hitl-interrupt-gate.md`.
+   - Initialized `docs/reviews/discovery-interviews.md` (`0/5` external sessions recorded honestly; screener + 20-min script ready).
+3. **[20:45 EST] Async SQLAlchemy 2.0 Models, Alembic Migration 001 (`pgvector` + `tsvector` + RLS) & Idempotent Seeds**
+   - Created `apps/ai-engine/db/models.py` (`TaxonomyNode`, `LifestyleSlot`, `RawCapture`, `KnowledgeAtom` with `Vector(768)` HNSW + persisted `TSVECTOR` GIN, and `ActionEvent`).
+   - Created `apps/ai-engine/db/session.py` (`rls_user_session` setting parameterized `app.current_user_id`) and `apps/ai-engine/db/seeds.py` (`11` life domains + `8` circadian slots using `ON CONFLICT DO UPDATE`).
+   - Created `apps/ai-engine/db/migrations/versions/001_initial_foundation_and_rls.py` enabling `vector`, `pgcrypto`, and `ENABLE`/`FORCE ROW LEVEL SECURITY` across all four tenant tables.
+   - Verified `tests/test_db_rls_and_seeds.py` against a live local PostgreSQL 16 + `pgvector 0.8.7` cluster (`2/2` passed in `2.38 s`, zero warnings): proved `seed_all()` idempotency, non-superuser `osmosis_app_rls` cross-tenant read/write blocking, hybrid cosine + FTS query execution, cascading delete, and clean `downgrade base` / `upgrade head`.
+4. **[20:50 EST] Frozen 100-Scenario Golden Evaluation Dataset (`evals/datasets/golden_v1.jsonl`)**
+   - Curated and froze `100` domain-realistic scenarios (`25` Instagram Reels including `5` hype traps, `25` X threads including `5` prompt-injection traps, `20` dense book/podcast excerpts, `15` NLI contradiction pairs, and `15` semantic duplicate variants) spanning all `11` domains and all `8` circadian slots.
+   - Locked `SHA-256: 0322c4db63cc32a72295261afd177b6d37e39affa54b069684d3d85fcb8be528` inside `apps/ai-engine/tests/test_golden_dataset.py` (`make eval`).
+5. **[20:52 EST] Gate 0 End-to-End Verification (`make ci`, `gitleaks`, and Live `dev-lite` Boot)**
+   - Updated `.github/workflows/ci.yml` to run `pgvector/pgvector:pg16` service container (`TEST_DATABASE_URL`) and `gitleaks/gitleaks-action@v2`.
+   - Verified `make ci` passes cleanly (`24` Python files Ruff-clean, `23` files `mypy --strict` clean, `pytest` + `make eval` green, Next.js static build `714 ms`, `gitleaks` `0` leaks).
+   - Verified live two-process `dev-lite` boot (`FastAPI :8000/health` HTTP `200` in `17.09 ms`, `Next.js :3000/` HTTP `200` in `19.91 ms`).
+
+### Blockers / Issues Encountered
+- Alembic emitted a deprecation warning for missing `path_separator = os` in `alembic.ini`; resolved immediately.
+- macOS sandbox restricts PostgreSQL SysV shared memory (`shmget`) and loopback TCP socket binds; resolved cleanly by keeping an offline DDL invariant test (`alembic upgrade head --sql`) inside sandboxed `pytest` while running live PG16 RLS & TCP boot verifiers with host IPC/loopback permissions locally and via `pgvector/pgvector:pg16` in GitHub Actions.
+
+### Next Steps — Ready for Act II: Production (Phase 1: Core Lifestyle Engine & Accessible UI)
+- Write `specs/02-phase1-core-lifestyle-engine.md` before writing Phase 1 code.
+- Implement Forgiving Automaticity EMA math ($A_t = A_{t-1} + 0.045(1 - A_{t-1})$ on completion; $A_t = \max(0, A_{t-1}(1 - 0.025))$ on miss; graduation at $A_t \ge 0.80$), Slot Capacity Governor (`max 3–4` active, overflow to Incubator Queue), Today's Flow circadian timeline, Life Taxonomy Bento Explorer, Habit Swap modal, and Playwright E2E + WCAG 2.1 AA verification (`Gate 1`).
