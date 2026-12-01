@@ -55,3 +55,18 @@ Running `@axe-core/playwright` (`wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`) acro
 ### Engineering Resolution
 1. **Accessible Name Substring Discipline:** Updated all interactive button `aria-label` attributes so the visible label appears verbatim at the start of the accessible name (e.g., `aria-label="Cap: 3 (Upon Waking capacity)"`, `aria-label="Theme: Dark (switch theme)"`, `aria-label="Complete Morning Sunlight Anchor"`).
 2. **Semantic CSS Theme Variables (`globals.css`):** Engineered explicit `[data-theme="dark"]` and `[data-theme="light"]` CSS custom properties using `#047857` (`emerald-700`) for primary white-text CTAs (`5.48:1` contrast) and paired `#064e3b`/`#a7f3d0` (dark) and `#d1fae5`/`#065f46` (light) for status pills (`> 7:1` contrast), achieving `0` Axe violations across all four theme/view permutations.
+
+---
+
+## Entry 004 — 2026-11-30: Race-Free SSE Stage Replay & Async Input Clobber Prevention
+
+### Context
+Implementing Phase 2 Server-Sent Events (`/v1/jobs/{job_id}/stream`) and testing rapid back-to-back URL intake in Playwright (`phase2-ingestion.spec.ts`).
+
+### Root Cause / Risk Identified
+1. **Fast-Producer / Late-Subscriber SSE Race:** When Tier-0 cache hits or `MOCK_AI=true` tasks complete in `< 40 ms`, a browser `EventSource` opening `/v1/jobs/{job_id}/stream` after receiving `202 Accepted` can connect *after* `extracting -> validating -> slotting` already fired, missing intermediate stage events if the broker is pure fire-and-forget pub/sub.
+2. **Async Triage State Clobber:** In `SocialLinkIntakePanel.tsx`, unconditionally calling `setUrlInput("")` at the end of an async `POST /triage` handler clobbered newly typed URL text if a user (or fast Playwright test) began typing the next URL before the prior reject/approve network round-trip settled.
+
+### Engineering Resolution
+1. **Replay-Then-Subscribe SSE Broker (`orchestrator.py`):** Each job records an ordered `stage_history` list alongside live `asyncio.Queue` subscribers. New SSE streams replay `stage_history` from index `0` and terminate cleanly if a paused/terminal stage (`needs_user_assist` or `ready_for_triage`) was already reached, guaranteeing deterministic stage delivery regardless of network timing.
+2. **Conditional Input Clear:** Updated `setUrlInput((prev) => (prev === canonicalUrl ? "" : prev))` so settling triage callbacks never overwrite fresh user input.

@@ -21,6 +21,10 @@
 | 2026-11-30 | Act II Phase 1 (Gate 1) | Live Loopback HTTP (`n=100` reqs) | Sync `POST /v1/lifestyle/atoms/{id}/check-in` EMA Latency | `P50: 1.18 ms` / `P95: 1.51 ms` | `PASS` |
 | 2026-11-30 | Act II Phase 1 (Gate 1) | Playwright + `@axe-core/playwright` (Chrome) | Gate 1 E2E (Capture, Incubator Overflow, Swap, Graduation) + WCAG 2.1 AA Dark/Light | `3/3` suites passed in `9.9 s` (`0` Axe violations in Dark & Light) | `PASS` |
 | 2026-11-30 | Act II Phase 1 (Gate 1) | Next.js `15.5.29` Production Bundle | Full Phase 1 Workspace Client Bundle (`apps/web`) | `6.12 kB` route (`109 kB` First Load JS) | `PASS` |
+| 2026-11-30 | Act II Phase 2 (Gate 2) | ASGI `MOCK_AI` (`n=25` public IG/X/YT URLs) | Async Ingestion + SSE Stream (`extracting -> ready_for_triage`) | `P50: 37.96 ms` / `P95: 40.92 ms` (`25/25` succeeded) | `PASS` |
+| 2026-11-30 | Act II Phase 2 (Gate 2) | ASGI `MOCK_AI` (`n=15` `?igsh=`/`?utm_*` variants) | Tier-0 SHA-256 `url_hash` Cache-Hit Rate & Pipeline Latency | `100%` cache hit (`15/15`), `P50: 39.37 ms` / `P95: 40.59 ms` | `PASS` |
+| 2026-11-30 | Act II Phase 2 (Gate 2) | `50` Mixed URLs (`25` public, `15` dupes, `10` private) | 3-Tier Waterfall Survivability & Zero-Crash Rate | `100%` survivability (`10/10` graceful `needs_user_assist`, `0` crashes) | `PASS` |
+| 2026-11-30 | Act II Phase 2 (Gate 2) | Playwright + `@axe-core/playwright` (Chrome) | Combined Gate 1 + Gate 2 E2E & WCAG 2.1 AA Dark/Light Suite | `5/5` suites passed in `12.1 s` (`0` Axe violations) | `PASS` |
 
 ---
 

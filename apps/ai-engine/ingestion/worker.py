@@ -1,0 +1,37 @@
+"""ARQ + Upstash Redis async worker integration for Phase 2 Multimodal Ingestion."""
+
+import uuid
+from collections.abc import Callable, Coroutine
+from typing import Any, ClassVar
+
+from arq import create_pool
+from arq.connections import RedisSettings
+
+from api.config import get_settings
+
+
+async def enqueue_arq_ingestion_job(redis_url: str, job_id: uuid.UUID) -> None:
+    """Enqueue an ingestion job ID onto Upstash/Redis ARQ stream."""
+    pool = await create_pool(RedisSettings.from_dsn(redis_url))
+    try:
+        await pool.enqueue_job("arq_run_ingestion_job", str(job_id))
+    finally:
+        await pool.aclose()
+
+
+async def arq_run_ingestion_job(ctx: dict[str, Any], job_id_str: str) -> None:
+    """ARQ worker entrypoint executing Tier 0 -> Tier 1 -> Tier 2 extraction."""
+    from api.ingestion_routes import get_ingestion_orchestrator
+
+    settings = get_settings()
+    orchestrator = get_ingestion_orchestrator(settings)
+    await orchestrator.process_job_by_id(uuid.UUID(job_id_str))
+
+
+class WorkerSettings:
+    """ARQ CLI worker configuration (`uv run arq ingestion.worker.WorkerSettings`)."""
+
+    functions: ClassVar[list[Callable[..., Coroutine[Any, Any, None]]]] = [arq_run_ingestion_job]
+    redis_settings = RedisSettings.from_dsn(get_settings().redis_url)
+    max_jobs = 8
+    job_timeout = 60

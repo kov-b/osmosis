@@ -163,6 +163,9 @@ async def dev_reset_state(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="dev-reset is strictly restricted to MOCK_AI=true local/CI harness runs.",
         )
+    from api.ingestion_routes import get_ingestion_orchestrator
+
+    get_ingestion_orchestrator(cfg).reset_for_tests()
     try:
         return await repo.dev_reset(user_id, payload.seed_atoms)
     except InvalidDomainInputError as exc:

@@ -1,13 +1,22 @@
 import { resolveApiBaseUrl } from "./config";
 import type {
+  AssistMode,
   AtomItem,
   CheckInResult,
   DashboardData,
+  IngestionJobSnapshot,
   LifestyleSlotItem,
   ManualCapturePayload,
   ManualCaptureResult,
+  PrimitiveType,
   SwapResult,
+  TriageDecisionResult,
+  UrlCaptureAccepted,
 } from "./types";
+
+export function getJobStreamUrl(jobId: string): string {
+  return `${apiBase()}/v1/jobs/${jobId}/stream`;
+}
 
 function apiBase(): string {
   return resolveApiBaseUrl(process.env.NEXT_PUBLIC_API_BASE_URL);
@@ -90,4 +99,43 @@ export function updateSlotCapacity(
       body: JSON.stringify({ max_active_capacity: maxActiveCapacity }),
     }
   );
+}
+
+export function submitSocialUrl(url: string): Promise<UrlCaptureAccepted> {
+  return requestJson<UrlCaptureAccepted>("/v1/captures/url", {
+    method: "POST",
+    body: JSON.stringify({ url }),
+  });
+}
+
+export function submitUserAssist(
+  jobId: string,
+  assistedText: string,
+  assistMode: AssistMode
+): Promise<IngestionJobSnapshot> {
+  return requestJson<IngestionJobSnapshot>(`/v1/jobs/${jobId}/assist`, {
+    method: "POST",
+    body: JSON.stringify({
+      assisted_text: assistedText,
+      assist_mode: assistMode,
+    }),
+  });
+}
+
+export function submitJobTriage(
+  jobId: string,
+  payload: {
+    action: "approve" | "reject";
+    title?: string;
+    claim_summary?: string;
+    anchor_cue?: string;
+    domain_slug?: string;
+    slot_key?: string;
+    primitive_type?: PrimitiveType;
+  }
+): Promise<TriageDecisionResult> {
+  return requestJson<TriageDecisionResult>(`/v1/jobs/${jobId}/triage`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
 }

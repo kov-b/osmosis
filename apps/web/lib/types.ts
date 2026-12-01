@@ -105,3 +105,63 @@ export interface SwapResult {
   readonly demoted_atom: AtomItem;
   readonly promoted_atom: AtomItem;
 }
+
+export type JobStage =
+  | "queued"
+  | "extracting"
+  | "needs_user_assist"
+  | "validating"
+  | "slotting"
+  | "ready_for_triage"
+  | "approved"
+  | "rejected";
+
+export type AssistMode = "caption_paste" | "screenshot_ocr" | "voice_note";
+
+export interface StagedAtomProposal {
+  readonly title: string;
+  readonly claim_summary: string;
+  readonly anchor_cue: string;
+  readonly domain_slug: string;
+  readonly slot_key: string;
+  readonly primitive_type: PrimitiveType;
+  readonly validation_lens: ValidationLens;
+  readonly safety_caveat: string | null;
+  readonly hype_flagged: boolean;
+  readonly extracted_preview: string;
+}
+
+export interface UrlCaptureAccepted {
+  readonly job_id: string;
+  readonly canonical_url: string;
+  readonly url_hash: string;
+  readonly source_type: string;
+  readonly stage: JobStage;
+  readonly cache_hit: boolean;
+}
+
+export interface SseStageFrame {
+  readonly job_id: string;
+  readonly stage: JobStage;
+  readonly message: string;
+  readonly elapsed_ms: number;
+  readonly assist_reason: string | null;
+  readonly proposal: StagedAtomProposal | null;
+}
+
+export interface IngestionJobSnapshot {
+  readonly job_id: string;
+  readonly canonical_url: string;
+  readonly url_hash: string;
+  readonly source_type: string;
+  readonly stage: JobStage;
+  readonly cache_hit: boolean;
+  readonly extraction_tier: number;
+  readonly assist_reason: string | null;
+  readonly proposal: StagedAtomProposal | null;
+}
+
+export interface TriageDecisionResult {
+  readonly job: IngestionJobSnapshot;
+  readonly committed: ManualCaptureResult | null;
+}

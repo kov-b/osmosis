@@ -20,7 +20,7 @@ def wrap_untrusted_source(raw_text: str) -> str:
 
 
 class LLMRequest(BaseModel):
-    """Strict input contract for all model invocations across Osmosis."""
+    """Strict input contract for text and multimodal vision calls across Osmosis."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -28,6 +28,7 @@ class LLMRequest(BaseModel):
     system_prompt: str = Field(min_length=1)
     user_prompt: str = Field(min_length=1)
     untrusted_context: str | None = Field(default=None)
+    image_b64_jpegs: tuple[str, ...] = Field(default=())
     temperature: float = Field(default=0.0, ge=0.0, le=1.0)
     max_tokens: int = Field(default=1024, ge=1, le=8192)
 
@@ -77,14 +78,15 @@ class LLMAdapter:
             )
 
     async def complete(self, request: LLMRequest) -> LLMResponse:
-        """Execute deterministic mock completion or live LiteLLM completion."""
+        """Execute deterministic mock completion or live LiteLLM text/vision completion."""
         started = time.perf_counter()
         assembled_user_message = request.assemble_user_message()
 
         if self._settings.mock_ai:
+            frame_sig = f"frames={len(request.image_b64_jpegs)}"
             content, fixture_id = render_mock_completion(
                 task_name=request.task_name,
-                prompt_payload=f"{request.system_prompt}\n{assembled_user_message}",
+                prompt_payload=f"{request.system_prompt}\n{assembled_user_message}\n{frame_sig}",
             )
             elapsed_ms = round((time.perf_counter() - started) * 1000.0, 3)
             return LLMResponse(
@@ -102,11 +104,25 @@ class LLMAdapter:
         self._validate_live_config()
         import litellm
 
+        user_content: str | list[dict[str, Any]]
+        if request.image_b64_jpegs:
+            parts: list[dict[str, Any]] = [{"type": "text", "text": assembled_user_message}]
+            for frame_b64 in request.image_b64_jpegs:
+                parts.append(
+                    {
+                        "type": "image_url",
+                        "image_url": {"url": f"data:image/jpeg;base64,{frame_b64}"},
+                    }
+                )
+            user_content = parts
+        else:
+            user_content = assembled_user_message
+
         kwargs: dict[str, Any] = {
             "model": self.active_model,
             "messages": [
                 {"role": "system", "content": request.system_prompt},
-                {"role": "user", "content": assembled_user_message},
+                {"role": "user", "content": user_content},
             ],
             "temperature": request.temperature,
             "max_tokens": request.max_tokens,
