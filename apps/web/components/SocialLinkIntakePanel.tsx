@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   getJobStreamUrl,
   submitJobTriage,
+  submitManualCapture,
   submitSocialUrl,
   submitUserAssist,
 } from "../lib/api";
@@ -152,6 +153,34 @@ export function SocialLinkIntakePanel({
         err instanceof Error ? err.message : "Could not submit URL."
       );
     }
+  };
+
+  const startZeroSignupPairedDemo = async (
+    seedAtom: {
+      title: string;
+      claim_summary: string;
+      domain_slug: string;
+      slot_key: string;
+    },
+    targetUrl: string
+  ) => {
+    const alreadyExists = domains.some((dom) =>
+      dom.atoms.some(
+        (a) =>
+          a.status !== "archived" &&
+          a.status !== "rejected" &&
+          a.title.toLowerCase() === seedAtom.title.toLowerCase()
+      )
+    );
+    if (!alreadyExists) {
+      await submitManualCapture({
+        ...seedAtom,
+        primitive_type: "micro_habit",
+      });
+      await onRoutineMutated(`Seeded baseline "${seedAtom.title}" for live demo.`);
+    }
+    setUrlInput(targetUrl);
+    await startUrlCompilation(targetUrl);
   };
 
   const handleUrlFormSubmit = async (e: FormEvent<HTMLFormElement>) => {
@@ -327,6 +356,44 @@ export function SocialLinkIntakePanel({
             className="osm-btn-secondary rounded-lg px-2.5 py-1 text-xs font-semibold"
           >
             Clickbait Hype Reel
+          </button>
+          <button
+            type="button"
+            data-testid="sample-dedupe-btn"
+            onClick={() => {
+              void startZeroSignupPairedDemo(
+                {
+                  title: "500ml Morning Hydration Upon Waking",
+                  claim_summary:
+                    "Drink 500ml water with a pinch of electrolytes immediately upon waking.",
+                  domain_slug: "nutrition-metabolic",
+                  slot_key: "upon_waking",
+                },
+                "https://www.instagram.com/reel/DuplicateHydration/"
+              );
+            }}
+            className="osm-btn-secondary rounded-lg px-2.5 py-1 text-xs font-semibold"
+          >
+            Duplicate Merge (×2)
+          </button>
+          <button
+            type="button"
+            data-testid="sample-conflict-btn"
+            onClick={() => {
+              void startZeroSignupPairedDemo(
+                {
+                  title: "16:8 Time-Restricted Fasting Until Noon",
+                  claim_summary:
+                    "Consume zero calories (water or black coffee only) from 20:00 until 12:00 PM upon waking daily.",
+                  domain_slug: "nutrition-metabolic",
+                  slot_key: "upon_waking",
+                },
+                "https://www.instagram.com/reel/WakingProtein35g/"
+              );
+            }}
+            className="osm-btn-secondary rounded-lg px-2.5 py-1 text-xs font-semibold"
+          >
+            16:8 Conflict Demo
           </button>
         </div>
       </div>

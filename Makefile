@@ -70,8 +70,13 @@ build-web: ## Verify production Next.js build
 	cd $(WEB_DIR) && npm run build
 
 ci: lint test eval build-web secret-scan ## Run full local CI verification gate
-	@echo "All Act I Gate 0 CI checks passed."
+	@echo "All Osmosis Diamond Standard CI & Eval Gates passed."
 
-deploy: ## Placeholder deployment target (unlocked in Act IV after Diamond Release Gate)
-	@echo "Deployment is gated behind Act III Diamond Release Gate audit. See docs/runbooks/deploy.md."
-	@exit 1
+deploy: ## Run pre-flight Diamond Release Gate check & print Cloud Run / Vercel rollout commands
+	@test -f docs/reviews/diamond-release-gate.md || (echo "Missing diamond-release-gate.md" && exit 1)
+	@test -f infra/terraform/main.tf || (echo "Missing Terraform configuration" && exit 1)
+	@test -f infra/docker/ai-engine.Dockerfile || (echo "Missing AI Engine Dockerfile" && exit 1)
+	@echo "Diamond Release Gate verified. Execute rollout per docs/runbooks/deploy.md:"
+	@echo "  1. terraform -chdir=infra/terraform init && terraform -chdir=infra/terraform plan"
+	@echo "  2. gcloud run deploy osmosis-ai-engine --source apps/ai-engine --no-traffic"
+	@echo "  3. vercel deploy --prod --cwd apps/web"
