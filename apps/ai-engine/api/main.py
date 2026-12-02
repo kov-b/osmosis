@@ -6,6 +6,7 @@ from fastapi import Depends, FastAPI, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ConfigDict, Field
 
+from api.auth_and_ratelimit import RateLimitMiddleware
 from api.config import Settings, get_settings
 from api.ingestion_routes import router as ingestion_router
 from api.lifestyle_routes import router as lifestyle_router
@@ -48,6 +49,7 @@ def create_app() -> FastAPI:
         description="Act I Pre-Production Skeleton — Knowledge-to-Lifestyle Compiler",
     )
 
+    app.add_middleware(RateLimitMiddleware)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.parsed_cors_origins,

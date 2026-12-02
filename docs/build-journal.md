@@ -255,3 +255,19 @@ Completing Act IV on branch `feat/act-4-release-infra-and-case-studies`: multi-s
 
 ### Next Steps — Post-Launch Live Operations
 - Push `main` to GitHub (`git remote add origin ... && git push -u origin main`), provision cloud secrets in Google Secret Manager, run `make deploy` (`docs/runbooks/deploy.md`), record the 90-second walkthrough (`docs/launch/demo-script.md`), and conduct the `5` live external usability sessions (`docs/reviews/usability-study.md`) & peer engineer review (`docs/reviews/engineer-review-01.md`).
+
+---
+
+## Session 009 — 2026-12-01: Final v1.0.0 Blueprint Audit — JWT Auth, Rate Limiter & Direct Book/PDF Excerpt UI
+
+### Current Focus
+Executing final line-by-line completeness sweep (`specs/08-final-release-completion-and-audit.md`) across all six architecture layers before tagging `v1.0.0` on `main`.
+
+### Completed Actions & Decisions
+1. **[21:40 EST] HS256 JWT Bearer Auth & Sliding-Window Rate Limiter (`api/auth_and_ratelimit.py`)**
+   - Implemented RFC 7519 HS256 JWT issuance & constant-time `hmac.compare_digest` verification (`HTTP 401` on forged/expired/unauthenticated prod tokens) + `RateLimitMiddleware` (`HTTP 429` + `Retry-After: 60` + `X-RateLimit-*` headers on `/v1/*`).
+   - Synchronized `.env.example` (`postgresql+psycopg://`, `ENABLE_PROVIDER_FALLBACK`, `LITELLM_LOCAL_MODEL_COST_MAP`, `REQUIRE_AUTH_IN_PROD`, `RATE_LIMIT_RPM`) and `SECURITY.md` (`LLM10`, `ASI03`).
+2. **[21:42 EST] Direct Book / Podcast / PDF Excerpt Intake UI & Mental Model Badges**
+   - Wired `POST /v1/captures/text` (`submitTextExcerpt`) into `SocialLinkIntakePanel.tsx` (`Book Excerpt (3 Atoms)` 1-click demo + `Book / PDF Paste` mode toggle) and added `Mental Model · Spaced Review` badges in `TaxonomyBentoExplorer.tsx`.
+3. **[21:45 EST] Full Verification Suite & `v1.0.0` Release Tag**
+   - Added `tests/test_auth_ratelimit_and_excerpt.py` (`3/3 PASS`) and expanded `act4-live-demo.spec.ts` (`12/12` Playwright E2E + Dark/Light WCAG 2.1 AA suites).

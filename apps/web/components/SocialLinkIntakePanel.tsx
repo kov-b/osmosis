@@ -7,6 +7,7 @@ import {
   submitJobTriage,
   submitManualCapture,
   submitSocialUrl,
+  submitTextExcerpt,
   submitUserAssist,
 } from "../lib/api";
 import type {
@@ -39,6 +40,8 @@ export function SocialLinkIntakePanel({
   onRoutineMutated,
 }: SocialLinkIntakePanelProps) {
   const [urlInput, setUrlInput] = useState("");
+  const [intakeMode, setIntakeMode] = useState<"url" | "excerpt">("url");
+  const [excerptInput, setExcerptInput] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [errorText, setErrorText] = useState<string | null>(null);
 
@@ -181,6 +184,36 @@ export function SocialLinkIntakePanel({
     }
     setUrlInput(targetUrl);
     await startUrlCompilation(targetUrl);
+  };
+
+  const startExcerptCompilation = async (rawExcerpt: string) => {
+    if (rawExcerpt.trim().length < 5) return;
+    setErrorText(null);
+    setSubmitting(true);
+    setProposals([]);
+    setAssistReason(null);
+    setInjectionBlocked(false);
+    setObservedStages([]);
+    setCurrentStage("queued");
+
+    try {
+      const accepted = await submitTextExcerpt(rawExcerpt.trim());
+      setJobId(accepted.job_id);
+      setCanonicalUrl(accepted.canonical_url);
+      setCacheHit(accepted.cache_hit);
+      connectSse(accepted.job_id);
+    } catch (err) {
+      setSubmitting(false);
+      setCurrentStage(null);
+      setErrorText(
+        err instanceof Error ? err.message : "Could not submit text excerpt."
+      );
+    }
+  };
+
+  const handleExcerptFormSubmit = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    await startExcerptCompilation(excerptInput);
   };
 
   const handleUrlFormSubmit = async (e: FormEvent<HTMLFormElement>) => {
@@ -395,37 +428,95 @@ export function SocialLinkIntakePanel({
           >
             16:8 Conflict Demo
           </button>
+          <button
+            type="button"
+            data-testid="sample-book-excerpt-btn"
+            onClick={() => {
+              const sample =
+                "Excerpt (Why We Sleep / Circadian Podcast): To consolidate NREM slow-wave and REM sleep, maintain a consistent wake time within +/- 15 minutes even on weekends, cut all caffeine consumption 10 hours before target bedtime, and keep bedroom ambient light below 1 lux via blackout curtains.";
+              setIntakeMode("excerpt");
+              setExcerptInput(sample);
+              void startExcerptCompilation(sample);
+            }}
+            className="osm-btn-secondary rounded-lg px-2.5 py-1 text-xs font-semibold"
+          >
+            Book Excerpt (3 Atoms)
+          </button>
+          <button
+            type="button"
+            data-testid="toggle-excerpt-mode-btn"
+            onClick={() =>
+              setIntakeMode((m) => (m === "url" ? "excerpt" : "url"))
+            }
+            className="osm-btn-secondary rounded-lg px-2.5 py-1 text-xs font-semibold"
+          >
+            {intakeMode === "url" ? "Book / PDF Paste" : "Social URL Mode"}
+          </button>
         </div>
       </div>
 
-      <form
-        onSubmit={handleUrlFormSubmit}
-        className="mt-4 flex flex-col gap-3 sm:flex-row"
-      >
-        <div className="flex-1">
-          <label htmlFor="social-url-input" className="sr-only">
-            Social Media URL to Compile
-          </label>
-          <input
-            id="social-url-input"
-            data-testid="social-url-input"
-            type="url"
-            required
-            value={urlInput}
-            onChange={(e) => setUrlInput(e.target.value)}
-            placeholder="https://www.instagram.com/reel/... or https://x.com/.../status/..."
-            className="osm-input w-full rounded-xl px-3.5 py-2.5 text-sm"
-          />
-        </div>
-        <button
-          type="submit"
-          disabled={submitting}
-          data-testid="submit-url-btn"
-          className="osm-btn-primary rounded-xl px-5 py-2.5 text-sm font-bold disabled:opacity-60"
+      {intakeMode === "url" ? (
+        <form
+          onSubmit={handleUrlFormSubmit}
+          className="mt-4 flex flex-col gap-3 sm:flex-row"
         >
-          {submitting ? "Streaming..." : "Compile Link"}
-        </button>
-      </form>
+          <div className="flex-1">
+            <label htmlFor="social-url-input" className="sr-only">
+              Social Media URL to Compile
+            </label>
+            <input
+              id="social-url-input"
+              data-testid="social-url-input"
+              type="url"
+              required
+              value={urlInput}
+              onChange={(e) => setUrlInput(e.target.value)}
+              placeholder="https://www.instagram.com/reel/... or https://x.com/.../status/..."
+              className="osm-input w-full rounded-xl px-3.5 py-2.5 text-sm"
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={submitting}
+            data-testid="submit-url-btn"
+            className="osm-btn-primary rounded-xl px-5 py-2.5 text-sm font-bold disabled:opacity-60"
+          >
+            {submitting ? "Streaming..." : "Compile Link"}
+          </button>
+        </form>
+      ) : (
+        <form onSubmit={handleExcerptFormSubmit} className="mt-4 space-y-2.5">
+          <div>
+            <label
+              htmlFor="excerpt-textarea"
+              className="block text-xs font-semibold"
+            >
+              Book, Podcast, or PDF Excerpt to Atomize
+            </label>
+            <textarea
+              id="excerpt-textarea"
+              data-testid="excerpt-textarea"
+              required
+              minLength={5}
+              rows={3}
+              value={excerptInput}
+              onChange={(e) => setExcerptInput(e.target.value)}
+              placeholder="Excerpt (Book / Paper / Podcast): Paste dense multi-protocol notes or PDF highlights here..."
+              className="osm-input mt-1 w-full rounded-xl px-3.5 py-2.5 text-sm"
+            />
+          </div>
+          <div className="flex justify-end">
+            <button
+              type="submit"
+              disabled={submitting}
+              data-testid="submit-excerpt-btn"
+              className="osm-btn-primary rounded-xl px-5 py-2 text-sm font-bold disabled:opacity-60"
+            >
+              {submitting ? "Compiling..." : "Compile Excerpt"}
+            </button>
+          </div>
+        </form>
+      )}
 
       {errorText && (
         <p

@@ -62,6 +62,20 @@ class Settings(BaseSettings):
         default="https://cloud.langfuse.com",
         validation_alias="LANGFUSE_HOST",
     )
+    jwt_secret_key: str = Field(
+        default="osmosis-dev-only-jwt-signing-key",
+        validation_alias="JWT_SECRET_KEY",
+    )
+    require_auth_in_prod: bool = Field(
+        default=False,
+        validation_alias="REQUIRE_AUTH_IN_PROD",
+    )
+    rate_limit_rpm: int = Field(
+        default=1200,
+        ge=1,
+        le=100_000,
+        validation_alias="RATE_LIMIT_RPM",
+    )
 
     database_url: str = Field(
         default="postgresql+psycopg://postgres:postgres@127.0.0.1:5432/osmosis",

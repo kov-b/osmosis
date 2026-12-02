@@ -6,6 +6,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, HTTPException, status
 
+from api.auth_and_ratelimit import GLOBAL_RATE_LIMITER, resolve_authenticated_user
 from api.config import Settings, get_settings
 from db.lifestyle_repo import (
     CrossTenantAccessError,
@@ -16,7 +17,6 @@ from db.lifestyle_repo import (
     SlotCapacityConflictError,
     SqliteLifestyleRepository,
 )
-from db.seeds import DEMO_SYSTEM_USER_ID
 from lifestyle.schemas import (
     AtomOut,
     CheckInRequest,
@@ -49,18 +49,18 @@ def get_lifestyle_repository(
 
 
 def resolve_current_user_id(
+    cfg: Annotated[Settings, Depends(get_settings)],
+    authorization: Annotated[str | None, Header(alias="Authorization")] = None,
     x_user_id: Annotated[str | None, Header(alias="X-User-Id")] = None,
+    x_osmosis_user_id: Annotated[str | None, Header(alias="X-Osmosis-User-Id")] = None,
 ) -> uuid.UUID:
-    """Extract and validate tenant UUID header (defaulting to demo tenant when omitted)."""
-    if x_user_id is None or not x_user_id.strip():
-        return DEMO_SYSTEM_USER_ID
-    try:
-        return uuid.UUID(x_user_id.strip())
-    except ValueError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid X-User-Id header; expected canonical UUID.",
-        ) from exc
+    """Authenticate Bearer JWT (if present/required) or validate tenant UUID header."""
+    return resolve_authenticated_user(
+        authorization=authorization,
+        x_user_id=x_user_id,
+        x_osmosis_user_id=x_osmosis_user_id,
+        settings=cfg,
+    )
 
 
 RepoDep = Annotated[LifestyleRepository, Depends(get_lifestyle_repository)]
@@ -173,6 +173,7 @@ async def dev_reset_state(
     from api.ingestion_routes import get_ingestion_orchestrator
     from api.privacy_routes import get_r2_artifact_store
 
+    GLOBAL_RATE_LIMITER.reset()
     get_ingestion_orchestrator(cfg, repo).reset_for_tests()
     get_r2_artifact_store(repo).purge_user_prefix(user_id)
     try:

@@ -1,6 +1,6 @@
 # Osmosis Security Policy, Threat Model & OWASP 2026 Control Map (`SECURITY.md`)
 
-> **Status:** Act II Phase 4 Verified (`Gate 4`)  
+> **Status:** Release `v1.0.0` Verified (`Acts I–IV Complete`)  
 > **Frameworks Covered:** OWASP Top 10 for LLM Applications (`LLM01–LLM10`) + OWASP Agentic AI Security (`ASI01–ASI10`)
 
 ---
@@ -32,7 +32,7 @@ Osmosis severs this trifecta at three independent layers:
 | **LLM07** | **System Prompt Leakage** | Trusted system prompts are separated structurally from user/untrusted messages inside `LLMAdapter`; env/system-prompt probe tokens blocked. | `evals/promptfoo/promptfooconfig.yaml` (`RT03`, `RT12`, `RT21`) |
 | **LLM08** | **Vector and Embedding Weaknesses** | Per-user `user_id` PostgreSQL RLS enforced directly on `knowledge_atoms` (`VECTOR(768)` + `TSVECTOR`); cascading delete purges vectors atomically. | `test_db_rls_and_seeds.py` (`osmosis_app_rls`) |
 | **LLM09** | **Misinformation & Hallucination** | Empirical lens grounds via PubMed E-Utilities + Tavily (`grounded_validator.py`) + non-bypassable deterministic caveats (`safety_rules.py`). | `test_empirical_sunlight_reel_attaches_pubmed_grounding_citation` |
-| **LLM10** | **Unbounded Consumption** | SSRF firewall (`url_router.py`), `max_filesize=45MB` + `5`-keyframe cap (`ig_extractor.py`), `LLM_TIMEOUT_SECONDS=30`, `max_retries=2`, and `30`-day `url_hash` cache. | `test_ingestion_pipeline.py` |
+| **LLM10** | **Unbounded Consumption** | Sliding-window API rate limiter (`RateLimitMiddleware`, `HTTP 429` + `Retry-After`), SSRF firewall, `max_filesize=45MB`, `LLM_TIMEOUT_SECONDS=15` + circuit-breaker failover, and `30`-day `url_hash` cache. | `test_auth_ratelimit_and_excerpt.py`, `test_fault_injection_and_telemetry.py` |
 
 ---
 
@@ -42,7 +42,7 @@ Osmosis severs this trifecta at three independent layers:
 | :--- | :--- | :--- | :--- |
 | **ASI01** | **Agent Goal Hijacking** | Untrusted social transcripts cannot alter DAG topology; fixed deterministic edges (`START -> Node 1..6 -> END`) in `StateGraph`. | `evals/promptfoo/run_redteam_gate.py` |
 | **ASI02** | **Tool Misuse & SSRF** | Extractors only accept `canonicalize_url()` outputs blocking loopback (`127.0.0.0/8`), RFC1918, `169.254.169.254`, credentials, and `file://`/`ftp://`. | `test_ssrf_and_scheme_firewall_blocks_unsafe_urls` |
-| **ASI03** | **Identity & Privilege Abuse** | Tenant identity derived from validated request headers/auth context (`resolve_current_user_id`), never from LLM output; `osmosis_app_rls` runs `NOSUPERUSER NOBYPASSRLS`. | `test_cross_user_access_returns_403_and_cascading_delete_leaves_zero_residual` |
+| **ASI03** | **Identity & Privilege Abuse** | Constant-time `hmac.compare_digest` HS256 JWT Bearer auth (`api/auth_and_ratelimit.py`) + dual-layer PostgreSQL `NOBYPASSRLS` + `.where(user_id == ...)` `403` guard. | `test_auth_ratelimit_and_excerpt.py`, `test_phase4_security_and_privacy.py` |
 | **ASI04** | **Agentic Supply Chain & Model Drift** | All model invocations isolated behind `apps/ai-engine/llm/adapter.py` (`ADR-001`) with CI regression gates on `golden_v1.jsonl`. | `test_adapter.py`, `make eval` |
 | **ASI05** | **Unexpected Code Execution** | Zero `eval()`, `exec()`, or LLM-generated shell/SQL execution anywhere in the codebase; `subprocess.run` uses list-argv (`shell=False`). | `ruff check .` |
 | **ASI06** | **Memory & Context Poisoning** | Duplicate reinforcement (`>= 0.86`) and conflict resolution (`0.65–0.86`) stage proposals for human review before touching `knowledge_atoms`. | `test_langgraph_compiler.py` |
