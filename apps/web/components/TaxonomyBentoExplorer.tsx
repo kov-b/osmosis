@@ -105,9 +105,19 @@ export function TaxonomyBentoExplorer({ domains }: TaxonomyBentoExplorerProps) {
                 <li key={atom.id} className="osm-subtle rounded-xl p-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-sm font-bold">{atom.title}</span>
-                    <span className="osm-badge-indigo rounded-full px-2.5 py-0.5 text-xs font-semibold">
-                      {atom.primitive_type} · {atom.status}
-                    </span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {atom.primitive_type === "mental_model" && (
+                        <span
+                          data-testid="mental-model-badge"
+                          className="osm-badge-emerald rounded-full px-2.5 py-0.5 text-xs font-bold"
+                        >
+                          Mental Model · Spaced Review
+                        </span>
+                      )}
+                      <span className="osm-badge-indigo rounded-full px-2.5 py-0.5 text-xs font-semibold">
+                        {atom.primitive_type} · {atom.status}
+                      </span>
+                    </div>
                   </div>
                   <p className="osm-muted mt-1 text-xs">{atom.claim_summary}</p>
                 </li>

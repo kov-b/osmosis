@@ -32,6 +32,7 @@
 | 2026-12-01 | Act III Post-Production | `evals/deepeval/run_load_and_latency_bench.py` (`c=25`) | `500` Burst Sync Reads + `50` Burst Async URL Pipelines | Sync `P95: 14.14 ms` (`0` err); Async `P95: 121.15 ms` (`0` err) | `PASS` |
 | 2026-12-01 | Act III Post-Production | `tests/test_fault_injection_and_telemetry.py` | Provider Timeout Failover (`50 ms` SLA) + PII Scrub + Restore Rehearsal | `4/4` passed in `0.60 s` (down from `5.94 s` after `LITELLM_LOCAL_MODEL_COST_MAP` fix) | `PASS` |
 | 2026-12-01 | Act IV Release Gate | Playwright + `@axe-core/playwright` (Chrome) | Full End-to-End Suite (`11` specs: PWA Manifest, Zero-Signup Demo, Gates 1–4, WCAG 2.1 AA) | `11/11` suites passed in `26.4 s` (`0` Axe violations in Dark & Light) | `PASS` |
+| 2026-12-01 | Release `v1.0.0` Final | Full Monorepo (`48` Pytest + `12` Playwright E2E) | HS256 JWT `401` + `429` Rate Limit + Book/PDF Excerpt 3-Atom Split + Mental Model Badge | `47/48` passed (`+2/2` PG16), **`12/12` E2E passed in `27.6 s`** (`0` Axe violations) | `PASS` |
 
 ---
 

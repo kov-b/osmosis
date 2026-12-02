@@ -9,32 +9,32 @@
       "recall_at_5": 1.0,
       "mrr_at_10": 0.9833,
       "dedupe_conflict_f1": 0.9212,
-      "p50_latency_ms": 2.226,
-      "p95_latency_ms": 2.39
+      "p50_latency_ms": 2.244,
+      "p95_latency_ms": 2.391
     },
     "pure_sparse": {
       "precision_at_1": 0.7667,
       "recall_at_5": 0.8667,
       "mrr_at_10": 0.8103,
       "dedupe_conflict_f1": 0.8261,
-      "p50_latency_ms": 2.214,
-      "p95_latency_ms": 2.371
+      "p50_latency_ms": 2.255,
+      "p95_latency_ms": 2.406
     },
     "hybrid_rrf": {
       "precision_at_1": 0.9,
       "recall_at_5": 1.0,
       "mrr_at_10": 0.9344,
       "dedupe_conflict_f1": 0.9212,
-      "p50_latency_ms": 2.224,
-      "p95_latency_ms": 2.374
+      "p50_latency_ms": 2.235,
+      "p95_latency_ms": 2.378
     },
     "hybrid_rrf_rerank": {
       "precision_at_1": 1.0,
       "recall_at_5": 1.0,
       "mrr_at_10": 1.0,
       "dedupe_conflict_f1": 0.9327,
-      "p50_latency_ms": 2.36,
-      "p95_latency_ms": 2.56
+      "p50_latency_ms": 2.372,
+      "p95_latency_ms": 2.503
     }
   }
 }

@@ -148,3 +148,18 @@ Designing Act IV's one-click Interactive Demo buttons (`Duplicate Merge (×2)` a
 
 ### Engineering Resolution
 - Implemented `startZeroSignupPairedDemo()` in `SocialLinkIntakePanel.tsx` using standard tenant-scoped `submitManualCapture()` only if the prerequisite baseline title is not already active in `domains`, followed immediately by `startUrlCompilation()`. This makes the 1-click duplicate-merge and conflict-card demos work identically in both local `MOCK_AI=true` and live production `MOCK_AI=false`.
+
+---
+
+## Entry 010 — 2026-12-01: Dynamic Settings Injection in Starlette Middleware & Dual-Mode JWT Auth
+
+### Context
+Implementing `RateLimitMiddleware` and RFC 7519 HS256 JWT Bearer authentication (`apps/ai-engine/api/auth_and_ratelimit.py`) during the final `v1.0.0` blueprint audit.
+
+### Root Cause / Risk Identified
+1. **Middleware Dependency-Override Blindness:** Starlette's `BaseHTTPMiddleware` executes *before* FastAPI route `Depends(get_settings)` resolution. Reading `get_settings()` directly inside middleware ignores `app.dependency_overrides[get_settings]` in test suites (`RATE_LIMIT_RPM=3`), causing unit tests to see the cached default (`1200`) instead of the test override.
+2. **Health-Probe Lockout Under Burst Traffic:** Applying tenant/IP rate limits indiscriminately to `/health` risks tripping Cloud Run liveness/startup probes (`HTTP 429`) during legitimate traffic bursts.
+
+### Engineering Resolution
+1. **Override-Aware Middleware Resolution:** Resolved `request.app.dependency_overrides.get(get_settings, get_settings)()` inside `RateLimitMiddleware.dispatch()` and scoped rate-limiting strictly to `/v1/*` routes so `/health` readiness probes remain unconditional `200 OK`.
+2. **Constant-Time HS256 JWT + Zero-Signup Coexistence:** Verified Bearer tokens with `hmac.compare_digest` (`401` on forged/expired tokens, mandatory when `APP_ENV=production` and `REQUIRE_AUTH_IN_PROD=true`), while preserving seamless header/demo tenant scoping when `REQUIRE_AUTH_IN_PROD=false`.

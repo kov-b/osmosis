@@ -112,6 +112,13 @@ export function submitSocialUrl(url: string): Promise<UrlCaptureAccepted> {
   });
 }
 
+export function submitTextExcerpt(text: string): Promise<UrlCaptureAccepted> {
+  return requestJson<UrlCaptureAccepted>("/v1/captures/text", {
+    method: "POST",
+    body: JSON.stringify({ text }),
+  });
+}
+
 export function submitUserAssist(
   jobId: string,
   assistedText: string,
