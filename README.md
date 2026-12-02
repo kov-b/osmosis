@@ -37,8 +37,8 @@ make dev-lite       # Starts FastAPI (:8000) + Next.js (:3000) in MOCK_AI=true m
 Open **`http://127.0.0.1:3000`** and click the **Interactive Demo** buttons (`Multi-Tip Reel`, `Clickbait Hype Reel`, `Duplicate Merge (×2)`, `16:8 Conflict Demo`, `Relationship Graph`, `Export My Data`, `Delete All My Data`) in `< 20 seconds`.
 
 ```bash
-make ci             # Ruff, Mypy --strict, ESLint, tsc, Pytest (44), Judge TPR/TNR, 25-case Smoke Eval, Ablation, Promptfoo 100%, Next Build, Gitleaks
-make test-e2e       # 11 Playwright E2E + @axe-core/playwright WCAG 2.1 AA Dark/Light suites
+make ci             # Ruff, Mypy --strict, ESLint, tsc, Pytest (48), Judge TPR/TNR, 25-case Smoke Eval, Ablation, Promptfoo 100%, Next Build, Gitleaks
+make test-e2e       # 12 Playwright E2E + @axe-core/playwright WCAG 2.1 AA Dark/Light suites
 ```
 
 ---

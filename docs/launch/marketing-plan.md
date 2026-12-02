@@ -6,7 +6,7 @@
 
 | Segment | Primary Persona | Core Hook | Proof Artifact They Inspect First |
 | :--- | :--- | :--- | :--- |
-| **Audience 1: Applied AI & Distributed Systems Engineers** | Software / ML Systems / Full-Stack AI Engineers | Production agentic architecture with real ablations, `112`-trace error analysis, `TPR`/`TNR`-calibrated binary judges, `100%` red-team defense, and `$0.00` deterministic CI. | `README.md` → `docs/metrics-ledger.md` → `docs/launch/case-study.md` → Zero-Signup Demo |
+| **Audience 1: Applied AI & Distributed Systems Engineers** | Software / ML Systems / Full-Stack AI Engineers | Production agentic architecture with real ablations, `112`-trace error analysis, `TPR`/`TNR`-calibrated binary judges, `100%` red-team defense, and `$0.00` deterministic CI. | `README.md` → `docs/metrics-ledger.md` → `docs/launch/case-study.md` → Interactive Demo |
 | **Audience 2: Multidisciplinary Learners & Quantified-Self Builders** | Engineers, researchers, biohackers saving `10+` Reels/threads weekly | Turn saved links into a realistic circadian routine (`Cap: 3/slot`) with PubMed bro-science filtering and NLI conflict detection. | Zero-Signup Live Demo (`Multi-Tip`, `Hype Reel`, `16:8 Conflict`) |
 
 ---

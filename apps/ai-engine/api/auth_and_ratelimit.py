@@ -115,6 +115,17 @@ def resolve_authenticated_user(
     settings: Settings,
 ) -> uuid.UUID:
     """Authenticate Bearer JWT if provided (or required in prod), else dev/demo tenant header."""
+    if (
+        settings.app_env == "production"
+        and settings.require_auth_in_prod
+        and settings.jwt_secret_key.strip()
+        in {"", "osmosis-dev-only-jwt-signing-key", "change-me-in-local-env-only"}
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Production JWT_SECRET_KEY must not use a development placeholder.",
+        )
+
     if authorization and authorization.strip():
         auth_val = authorization.strip()
         if not auth_val.lower().startswith("bearer "):

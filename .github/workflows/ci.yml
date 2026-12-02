@@ -30,10 +30,12 @@ jobs:
             exit 1
           fi
 
-      - name: Run Gitleaks Secret Scanner
-        uses: gitleaks/gitleaks-action@v2
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Run Gitleaks Full-History Secret Scanner
+        run: |
+          mkdir -p /tmp/gitleaks
+          curl -sSfL https://github.com/zricethezav/gitleaks/releases/download/v8.24.3/gitleaks_8.24.3_linux_x64.tar.gz \
+            | tar -xz -C /tmp/gitleaks gitleaks
+          /tmp/gitleaks/gitleaks detect --source . --redact --verbose --log-opts=--all
 
   ai-engine:
     name: AI Engine (Python 3.12, PG16 pgvector RLS, Ruff, Mypy, Pytest, Golden Eval)

@@ -231,21 +231,21 @@ Executing full Act III Post-Production on branch `feat/act-3-post-production-eva
 
 ### Next Steps — Ready for Act IV: Release, Cloud Packaging (Docker & Terraform), Marketing & Case Studies
 - Build multi-stage production Dockerfiles (`infra/docker/`) & Terraform IaC (`infra/terraform/` for Cloud Run, R2, Secret Manager, IAM, budget alerts).
-- Enable Zero-Signup Live Demo polish & PWA manifest, update flagship `README.md` (60-second architectural overview with real logged metrics), and author `docs/launch/marketing-plan.md`, `docs/launch/demo-script.md`, and `docs/launch/case-study.md`.
+- Enable Interactive Live Demo polish & PWA manifest, update flagship `README.md` (60-second architectural overview with real logged metrics), and author `docs/launch/marketing-plan.md`, `docs/launch/demo-script.md`, and `docs/launch/case-study.md`.
 
 ---
 
-## Session 008 — 2026-12-01: Act IV Release — Docker/Terraform Packaging, Zero-Signup Demo, Flagship README & Case Studies
+## Session 008 — 2026-12-01: Act IV Release — Docker/Terraform Packaging, Interactive Demo, Flagship README & Case Study
 
 ### Current Focus
-Completing Act IV on branch `feat/act-4-release-infra-and-case-studies`: multi-stage non-root Dockerfiles & Compose, Terraform Cloud Run + Secret Manager + R2 + `$10/mo` budget alert IaC, Next.js PWA manifest + 20-second Zero-Signup Live Demo flows, flagship `README.md`, 90-second video script, marketing plan, and technical case study.
+Completing Act IV on branch `feat/act-4-release-infra-and-case-studies`: multi-stage non-root Dockerfiles & Compose, Terraform Cloud Run + Secret Manager + R2 + `$10/mo` budget alert IaC, Next.js PWA manifest + 20-second Interactive Live Demo flows, flagship `README.md`, 90-second video script, marketing plan, and technical case study.
 
 ### Completed Actions & Decisions
 1. **[16:38 EST] Spec 07, Multi-Stage Dockerfiles, Compose & Terraform IaC (`infra/`)**
    - Authored `specs/07-act4-cloud-infra-live-demo-and-launch-kit.md`.
    - Built `infra/docker/ai-engine.Dockerfile` (multi-stage `uv --frozen`, `ffmpeg`, non-root `osmosis` UID `10001`, `LITELLM_LOCAL_MODEL_COST_MAP=True`), `infra/docker/web.Dockerfile` (multi-stage Node 22 Alpine, non-root `nextjs`), `infra/docker/docker-compose.yml`, and `infra/terraform/{versions,variables,main,outputs}.tf` (Cloud Run v2, least-privilege SA, Secret Manager, R2 bucket, `$10/mo` billing budget alert), verified by `tests/test_infra_and_release_packaging.py` (`3/3 PASS`).
    - Unlocked `Makefile` `deploy` target with pre-flight Diamond Release Gate checks.
-2. **[21:01 EST] Next.js PWA Manifest & 20-Second Interactive Demo (`apps/web/`)**
+2. **[21:01 EST] Next.js PWA Manifest & 20-Second Interactive Live Demo (`apps/web/`)**
    - Added `apps/web/app/manifest.ts` (`/manifest.webmanifest`) and one-click `Duplicate Merge (×2)` and `16:8 Conflict Demo` buttons in `SocialLinkIntakePanel.tsx` (`Entry 009` in `docs/learning-log.md`), plus `apps/web/tests/e2e/act4-live-demo.spec.ts`.
 3. **[21:05 EST] Launch Kit, Case Study & Flagship `README.md`**
    - Authored `docs/launch/demo-script.md`, `docs/launch/marketing-plan.md`, `docs/launch/case-study.md`, and upgraded root `README.md` into a 60-second architectural overview with 100% real verified metrics.

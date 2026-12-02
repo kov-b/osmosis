@@ -11,7 +11,7 @@ Initializing the Osmosis monorepo on macOS (`aarch64`) where multiple Python 3.x
 
 ### Root Cause / Risk Identified
 - Default system `python3` resolved to `Python 3.15.0`, where several compiled C/Rust wheels in the Python AI ecosystem either lack prebuilt wheels or exhibit pre-release ABI incompatibilities.
-- Additionally, `pnpm` was absent from the host machine, whereas Node `v22.23.3` and `npm 10.9.9` were already installed via Homebrew.
+- Additionally, `pnpm` was absent from the host machine, whereas Node `v22.23.3` and `npm 10.9.9` were already installed.
 
 ### Engineering Resolution
 1. **Explicit `uv` Python Pinning:** Configured `.python-version` (`3.12`) and `requires-python = ">=3.12,<3.13"` in `apps/ai-engine/pyproject.toml` so `uv` deterministically binds Python `3.12` locally and in GitHub Actions without touching global shell `PATH` aliases.
@@ -141,7 +141,7 @@ Testing `LLMAdapter` circuit-breaking provider timeout failover (`LLM_TIMEOUT_SE
 ## Entry 009 — 2026-12-01: Production-Safe Zero-Signup Paired Demos Without Test-Only Reset Endpoints
 
 ### Context
-Designing Act IV's one-click Interactive Demo buttons (`Duplicate Merge (×2)` and `16:8 Conflict Demo`) in `SocialLinkIntakePanel.tsx`.
+Designing Act IV's one-click Interactive Live Demo buttons (`Duplicate Merge (×2)` and `16:8 Conflict Demo`) in `SocialLinkIntakePanel.tsx`.
 
 ### Root Cause / Risk Identified
 - Playwright E2E tests use `POST /v1/system/dev-reset` to seed prerequisite protocols (`500ml Morning Hydration` or `16:8 Time-Restricted Fasting`). However, `/v1/system/dev-reset` is intentionally locked (`HTTP 403`) whenever `MOCK_AI=false` in live Cloud Run production so no endpoint can wipe live state without user confirmation.

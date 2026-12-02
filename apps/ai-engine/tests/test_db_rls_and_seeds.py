@@ -75,6 +75,18 @@ def test_seed_constants_and_alembic_offline_ddl_invariants() -> None:
         assert f"CREATE POLICY tenant_isolation_{rls_table} ON {rls_table}" in ddl
 
 
+_BOOTSTRAP_RLS_ROLE_SQL = (
+    "DO $$ BEGIN "
+    "IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'osmosis_app_rls') THEN "
+    "CREATE ROLE osmosis_app_rls LOGIN PASSWORD 'rls_test_pw' "
+    "NOSUPERUSER NOBYPASSRLS; "
+    "END IF; "
+    "EXECUTE format('GRANT CONNECT ON DATABASE %I TO osmosis_app_rls', "
+    "current_database()); "
+    "END $$;"
+)
+
+
 @pytest.fixture(scope="module")
 def postgres_urls(tmp_path_factory: pytest.TempPathFactory) -> Iterator[tuple[str, str]]:
     """Yield `(admin_url, app_rls_url)` backed by CI Postgres or ephemeral Unix-socket PG16."""
@@ -85,14 +97,7 @@ def postgres_urls(tmp_path_factory: pytest.TempPathFactory) -> Iterator[tuple[st
 
         raw_conn_url = ci_admin_url.replace("postgresql+psycopg://", "postgresql://", 1)
         with psycopg.connect(raw_conn_url, autocommit=True) as conn:
-            conn.execute(
-                "DO $$ BEGIN "
-                "IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'osmosis_app_rls') THEN "
-                "CREATE ROLE osmosis_app_rls LOGIN PASSWORD 'rls_test_pw' "
-                "NOSUPERUSER NOBYPASSRLS; "
-                "END IF; END $$;"
-            )
-            conn.execute("GRANT CONNECT ON DATABASE current_database() TO osmosis_app_rls")
+            conn.execute(_BOOTSTRAP_RLS_ROLE_SQL)
         rls_url = engine_sync_url.replace(
             "://postgres:postgres@",
             "://osmosis_app_rls:rls_test_pw@",
@@ -167,7 +172,7 @@ def postgres_urls(tmp_path_factory: pytest.TempPathFactory) -> Iterator[tuple[st
                 "-d",
                 "osmosis_test",
                 "-c",
-                "CREATE ROLE osmosis_app_rls LOGIN NOSUPERUSER NOBYPASSRLS;",
+                _BOOTSTRAP_RLS_ROLE_SQL,
             ],
             check=True,
             capture_output=True,

@@ -8,7 +8,7 @@
 
 ## 1. Objective
 
-Package **Osmosis** for cloud deployment (Google Cloud Run + Vercel + Neon + R2), provide a frictionless **Zero-Signup Live Demo** allowing developers and learners to experience all four core compiler behaviors in `< 20 seconds`, and synthesize every real empirical metric from Acts I–III into flagship architecture, launch, and case-study documentation.
+Package **Osmosis** for cloud deployment (Google Cloud Run + Vercel + Neon + R2), provide a frictionless **Interactive Live Demo** allowing developers and learners to experience all four core compiler behaviors in `< 20 seconds`, and synthesize every real empirical metric from Acts I–III into flagship architecture, launch, and case-study documentation.
 
 ---
 
@@ -19,12 +19,12 @@ Package **Osmosis** for cloud deployment (Google Cloud Run + Vercel + Neon + R2)
    - `infra/docker/docker-compose.yml` wires `pgvector/pgvector:pg16`, `redis:7-alpine`, `ai-engine`, and `web`.
    - `infra/terraform/` (`versions.tf`, `variables.tf`, `main.tf`, `outputs.tf`) defines Cloud Run service + ARQ worker, least-privilege IAM, Secret Manager bindings, `$10/mo` billing budget alert, and R2 artifact bucket.
    - Verified automatically via `apps/ai-engine/tests/test_infra_and_release_packaging.py`.
-2. **Zero-Signup Live Demo & PWA Manifest (`apps/web/`):**
+2. **Interactive Live Demo & PWA Manifest (`apps/web/`):**
    - Next.js PWA manifest (`apps/web/app/manifest.ts` → `/manifest.webmanifest`).
    - One-click Interactive Demo controls enabling instant experience of **(a) Multi-Tip Extraction**, **(b) Hype Red-Flag Downgrade**, **(c) Semantic Duplicate Merging (`×2 Evidence`)**, and **(d) `16:8` vs. `35g` Protein NLI Conflict Resolution** without manual typing or account registration.
    - Verified via Playwright E2E + Axe WCAG 2.1 AA Dark/Light (`apps/web/tests/e2e/act4-live-demo.spec.ts`).
-3. **Launch, Distribution & Career Artifacts (`README.md`, `docs/launch/`):**
-   - `README.md`: 60-second engineering inspection layout with real verified metrics from `docs/metrics-ledger.md`.
+3. **Launch & Case Study Artifacts (`README.md`, `docs/launch/`):**
+   - `README.md`: 60-second architectural overview with real verified metrics from `docs/metrics-ledger.md`.
    - `docs/launch/demo-script.md`: 90-second beat-by-beat screen-capture walkthrough script.
    - `docs/launch/marketing-plan.md`: Dual-audience distribution plan (Applied AI Engineers + Multidisciplinary Learners across Show HN, Product Hunt, Reddit, LinkedIn).
    - `docs/launch/case-study.md`: Flagship technical case study synthesizing architecture, ablations, `112`-trace error analysis, judge `TPR`/`TNR`, red-teaming, and honest limitations.
