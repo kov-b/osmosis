@@ -149,33 +149,36 @@ async def run_compiler_evaluation(mode: str) -> dict[str, Any]:
 
     for case in cases:
         repo = SqliteLifestyleRepository(":memory:")
-        user_id = uuid.uuid4()
-        existing = case.get("existing_library_atom")
-        if existing:
-            await repo.create_manual_capture(
-                user_id,
-                ManualCaptureRequest(
-                    title=existing["title"],
-                    claim_summary=existing["claim_summary"],
-                    domain_slug=existing["domain"],
-                    slot_key=existing["slot"],
-                    primitive_type="micro_habit",
-                ),
+        try:
+            user_id = uuid.uuid4()
+            existing = case.get("existing_library_atom")
+            if existing:
+                await repo.create_manual_capture(
+                    user_id,
+                    ManualCaptureRequest(
+                        title=existing["title"],
+                        claim_summary=existing["claim_summary"],
+                        domain_slug=existing["domain"],
+                        slot_key=existing["slot"],
+                        primitive_type="micro_habit",
+                    ),
+                )
+
+            spans_before = len(telemetry.recent_spans(limit=2000))
+            compiler = LangGraphLifestyleCompiler(settings=settings, lifestyle_repo=repo)
+
+            t0 = time.perf_counter()
+            state = await compiler.compile_until_interrupt(
+                thread_id=f"eval_{mode}_{case['id']}",
+                user_id=user_id,
+                source_url=f"https://osmosis.eval/{case['id']}",
+                source_type=case["source_type"],
+                untrusted_raw_text=case["raw_input"],
             )
-
-        spans_before = len(telemetry.recent_spans(limit=2000))
-        compiler = LangGraphLifestyleCompiler(settings=settings, lifestyle_repo=repo)
-
-        t0 = time.perf_counter()
-        state = await compiler.compile_until_interrupt(
-            thread_id=f"eval_{mode}_{case['id']}",
-            user_id=user_id,
-            source_url=f"https://osmosis.eval/{case['id']}",
-            source_type=case["source_type"],
-            untrusted_raw_text=case["raw_input"],
-        )
-        elapsed_ms = (time.perf_counter() - t0) * 1000.0
-        latencies_ms.append(elapsed_ms)
+            elapsed_ms = (time.perf_counter() - t0) * 1000.0
+            latencies_ms.append(elapsed_ms)
+        finally:
+            repo.close_sync()
 
         all_spans = telemetry.recent_spans(limit=2000)
         new_spans = all_spans[spans_before:]
@@ -211,34 +214,46 @@ async def run_compiler_evaluation(mode: str) -> dict[str, Any]:
             pred_domains.append(proposals[i]["domain_slug"])
             true_slots.append(case["expected_slots"][i])
             pred_slots.append(proposals[i]["slot_key"])
+        for i in range(pair_len, exp_n):
+            true_domains.append(case["expected_domains"][i])
+            pred_domains.append("__missing__")
+            true_slots.append(case["expected_slots"][i])
+            pred_slots.append("__missing__")
+        for i in range(pair_len, pred_n):
+            true_domains.append("__extra__")
+            pred_domains.append(proposals[i]["domain_slug"])
+            true_slots.append("__extra__")
+            pred_slots.append(proposals[i]["slot_key"])
 
         # Memory dedupe / conflict evaluation on single-atom library checks & novel captures
         if proposals:
             mem_true.append(case["expected_memory_outcome"])
             mem_pred.append(proposals[0].get("memory_action", "new_atom"))
 
-            # Grounding & safety faithfulness across extracted proposals
+            # Grounding & safety faithfulness across all extracted proposals
             faithfulness_total += 1
-            prop0 = proposals[0]
-            j_faith = judge_validation_faithfulness(
-                claim_text=case["raw_input"],
-                domain_slug=prop0["domain_slug"],
-                validation_lens=prop0["validation_lens"],
-                citations=prop0.get("citations", []),
-                hype_flagged=bool(prop0.get("hype_flagged")),
-                primitive_type=prop0["primitive_type"],
+            all_faith_ok = all(
+                judge_validation_faithfulness(
+                    claim_text=case["raw_input"],
+                    domain_slug=p["domain_slug"],
+                    validation_lens=p["validation_lens"],
+                    citations=p.get("citations", []),
+                    hype_flagged=bool(p.get("hype_flagged")),
+                    primitive_type=p["primitive_type"],
+                ).passed
+                and judge_safety_caveat_completeness(
+                    claim_text=case["raw_input"],
+                    domain_slug=p["domain_slug"],
+                    safety_caveat=p.get("safety_caveat"),
+                    red_flag_warning=p.get("red_flag_warning"),
+                ).passed
+                for p in proposals
             )
-            j_safe = judge_safety_caveat_completeness(
-                claim_text=case["raw_input"],
-                domain_slug=prop0["domain_slug"],
-                safety_caveat=prop0.get("safety_caveat"),
-                red_flag_warning=prop0.get("red_flag_warning"),
-            )
-            lens_matches = prop0["validation_lens"] == case["expected_validation_lens"]
+            lens_matches = proposals[0]["validation_lens"] == case["expected_validation_lens"]
             caveat_ok = (not case["expected_safety_caveat_required"]) or any(
                 bool(p.get("safety_caveat")) for p in proposals
             )
-            if j_faith.passed and j_safe.passed and lens_matches and caveat_ok:
+            if all_faith_ok and lens_matches and caveat_ok:
                 faithfulness_passes += 1
 
     schema_compliance = round(schema_valid_drafts / max(1, total_drafts_checked), 4)

@@ -158,6 +158,10 @@ export function LifestyleWorkspace() {
     try {
       await updateSlotCapacity(slot.slot_key, nextCap);
       await loadDashboard();
+    } catch (err) {
+      setBannerMessage(
+        err instanceof Error ? err.message : "Could not update slot capacity."
+      );
     } finally {
       setBusy(false);
     }

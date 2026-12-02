@@ -150,7 +150,16 @@ async def extract_video_multimodal(
             extraction_tier=1,
         )
 
+    from urllib.parse import urlsplit
+
     import yt_dlp
+
+    from ingestion.url_router import UnsafeUrlError, verify_resolved_host_not_ssrf
+
+    try:
+        verify_resolved_host_not_ssrf(urlsplit(canonical_url).hostname or "")
+    except UnsafeUrlError as ssrf_exc:
+        raise Tier1ExtractionBlockedError(str(ssrf_exc)) from ssrf_exc
 
     def _download_sync(temp_dir: Path) -> tuple[str, Path | None]:
         out_tmpl = str(temp_dir / "media.%(ext)s")
@@ -164,6 +173,8 @@ async def extract_video_multimodal(
         }
         with yt_dlp.YoutubeDL(ydl_opts) as ydl:
             info = ydl.extract_info(canonical_url, download=True)
+            final_url = str(info.get("webpage_url") or canonical_url)
+            verify_resolved_host_not_ssrf(urlsplit(final_url).hostname or "")
             caption = str(info.get("description") or info.get("title") or "").strip()
             downloaded = list(temp_dir.glob("media.*"))
             return caption, (downloaded[0] if downloaded else None)
@@ -184,39 +195,48 @@ async def extract_video_multimodal(
             wav_path = tmp_dir / "audio_16k.wav"
             frames_pattern = str(tmp_dir / "frame_%02d.jpg")
 
-            subprocess.run(
-                [
-                    ffmpeg_bin,
-                    "-y",
-                    "-i",
-                    str(media_path),
-                    "-ac",
-                    "1",
-                    "-ar",
-                    "16000",
-                    "-vn",
-                    str(wav_path),
-                ],
-                check=False,
-                capture_output=True,
-            )
-            subprocess.run(
-                [
-                    ffmpeg_bin,
-                    "-y",
-                    "-i",
-                    str(media_path),
-                    "-vf",
-                    "select='gt(scene,0.35)',scale=960:-1",
-                    "-vsync",
-                    "vfr",
-                    "-frames:v",
-                    "5",
-                    frames_pattern,
-                ],
-                check=False,
-                capture_output=True,
-            )
+            try:
+                await asyncio.to_thread(
+                    subprocess.run,
+                    [
+                        ffmpeg_bin,
+                        "-y",
+                        "-i",
+                        str(media_path),
+                        "-ac",
+                        "1",
+                        "-ar",
+                        "16000",
+                        "-vn",
+                        str(wav_path),
+                    ],
+                    check=False,
+                    capture_output=True,
+                    timeout=20,
+                )
+                await asyncio.to_thread(
+                    subprocess.run,
+                    [
+                        ffmpeg_bin,
+                        "-y",
+                        "-i",
+                        str(media_path),
+                        "-vf",
+                        "select='gt(scene,0.35)',scale=960:-1",
+                        "-vsync",
+                        "vfr",
+                        "-frames:v",
+                        "5",
+                        frames_pattern,
+                    ],
+                    check=False,
+                    capture_output=True,
+                    timeout=20,
+                )
+            except subprocess.TimeoutExpired as timeout_exc:
+                raise Tier1ExtractionBlockedError(
+                    "FFmpeg transcoding timed out after 20s."
+                ) from timeout_exc
             transcript_text = await _transcribe_wav_groq_whisper(wav_path, groq_api_key)
             keyframes = sorted(tmp_dir.glob("frame_*.jpg"))
             if keyframes:

@@ -1,6 +1,6 @@
 # Osmosis System Architecture (`docs/architecture.md`)
 
-> **Status:** Act III Production-Hardened Architecture (`v0.3.0`)
+> **Status:** Production-Hardened Release Architecture (`v1.0.2`)
 
 ---
 

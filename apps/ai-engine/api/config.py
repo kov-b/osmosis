@@ -67,7 +67,7 @@ class Settings(BaseSettings):
         validation_alias="JWT_SECRET_KEY",
     )
     require_auth_in_prod: bool = Field(
-        default=False,
+        default=True,
         validation_alias="REQUIRE_AUTH_IN_PROD",
     )
     rate_limit_rpm: int = Field(

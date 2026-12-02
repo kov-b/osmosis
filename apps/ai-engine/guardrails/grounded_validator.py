@@ -145,9 +145,9 @@ async def _query_live_tavily(query: str, tavily_api_key: str) -> list[GroundedCi
                 return []
             out: list[GroundedCitation] = []
             for idx, item in enumerate(resp.json().get("results", [])[:2], start=1):
-                url = str(item.get("url") or "")
+                url = str(item.get("url") or "").strip()
                 title = str(item.get("title") or f"Web Evidence {idx}")
-                if url:
+                if url.startswith(("https://", "http://")):
                     out.append(
                         GroundedCitation(
                             source="tavily",

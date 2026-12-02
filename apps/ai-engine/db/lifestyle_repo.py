@@ -1,5 +1,6 @@
 """Dual-backend Lifestyle Repository (SQLite thin-client dev + PostgreSQL 16 RLS)."""
 
+import asyncio
 import sqlite3
 import threading
 import uuid
@@ -250,6 +251,12 @@ class SqliteLifestyleRepository:
         else:
             Path(db_path).parent.mkdir(parents=True, exist_ok=True)
         self._init_schema()
+
+    def close_sync(self) -> None:
+        with self._lock:
+            if self._persistent_conn is not None:
+                self._persistent_conn.close()
+                self._persistent_conn = None
 
     def _connect(self) -> sqlite3.Connection:
         if self._persistent_conn is not None:
@@ -1035,21 +1042,42 @@ class PostgresLifestyleRepository:
     def __init__(self, database_url: str) -> None:
         self._engine = build_async_engine(database_url)
         self._sessions = build_session_factory(self._engine)
+        self._taxonomy_seeded = False
+        self._seed_lock = asyncio.Lock()
 
     async def close(self) -> None:
+        self._taxonomy_seeded = False
         await self._engine.dispose()
+
+    async def _ensure_taxonomy_seeded(self) -> None:
+        if self._taxonomy_seeded:
+            return
+        async with self._seed_lock:
+            if self._taxonomy_seeded:
+                return
+            async with self._sessions() as pub_sess, pub_sess.begin():
+                await seed_taxonomy_domains(pub_sess)
+            self._taxonomy_seeded = True
 
     async def _fetch_dashboard_in_tx(
         self,
         user_id: uuid.UUID,
     ) -> DashboardResponse:
-        async with self._sessions() as pub_sess, pub_sess.begin():
-            await seed_taxonomy_domains(pub_sess)
+        await self._ensure_taxonomy_seeded()
+        async with self._sessions() as pub_sess:
             domains = (
                 (await pub_sess.execute(select(TaxonomyNode).order_by(TaxonomyNode.sort_order)))
                 .scalars()
                 .all()
             )
+            if not domains:
+                self._taxonomy_seeded = False
+                await self._ensure_taxonomy_seeded()
+                domains = (
+                    (await pub_sess.execute(select(TaxonomyNode).order_by(TaxonomyNode.sort_order)))
+                    .scalars()
+                    .all()
+                )
             domain_rows = [
                 {
                     "id": d.id,
@@ -1480,14 +1508,56 @@ class PostgresLifestyleRepository:
             )
             return {
                 "slots": [
-                    {"id": str(s.id), "slot_key": s.slot_key, "label": s.label} for s in slots
+                    {
+                        "id": str(s.id),
+                        "slot_key": s.slot_key,
+                        "label": s.label,
+                        "zeitgeber_cue": s.zeitgeber_cue,
+                        "default_window": s.default_window,
+                        "max_active_capacity": s.max_active_capacity,
+                        "sort_order": s.sort_order,
+                    }
+                    for s in slots
                 ],
                 "captures": [
-                    {"id": str(c.id), "source_type": c.source_type, "status": c.status}
+                    {
+                        "id": str(c.id),
+                        "source_type": c.source_type,
+                        "canonical_url": c.canonical_url,
+                        "raw_text": c.raw_text,
+                        "status": c.status,
+                        "created_at": c.created_at.isoformat(),
+                    }
                     for c in caps
                 ],
-                "atoms": [{"id": str(a.id), "title": a.title, "status": a.status} for a in atoms],
-                "action_events": [{"id": str(e.id), "event_type": e.event_type} for e in events],
+                "atoms": [
+                    {
+                        "id": str(a.id),
+                        "title": a.title,
+                        "claim_summary": a.claim_summary,
+                        "anchor_cue": a.anchor_cue,
+                        "primitive_type": a.primitive_type,
+                        "validation_lens": a.validation_lens,
+                        "safety_caveat": a.safety_caveat,
+                        "hype_flagged": a.hype_flagged,
+                        "evidence_count": a.evidence_count,
+                        "automaticity_score": a.automaticity_score,
+                        "status": a.status,
+                        "created_at": a.created_at.isoformat(),
+                    }
+                    for a in atoms
+                ],
+                "action_events": [
+                    {
+                        "id": str(e.id),
+                        "atom_id": str(e.atom_id),
+                        "event_type": e.event_type,
+                        "previous_automaticity": e.previous_automaticity,
+                        "new_automaticity": e.new_automaticity,
+                        "occurred_at": e.occurred_at.isoformat(),
+                    }
+                    for e in events
+                ],
             }
 
     async def purge_all_user_data(self, user_id: uuid.UUID) -> dict[str, int]:

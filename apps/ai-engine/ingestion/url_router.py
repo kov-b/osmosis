@@ -3,9 +3,11 @@
 import hashlib
 import ipaddress
 import json
+import socket
 import time
+from collections import OrderedDict
 from dataclasses import asdict, dataclass
-from typing import Literal
+from typing import Any, Literal
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 SourcePlatform = Literal["instagram_reel", "x_thread", "youtube", "manual_text"]
@@ -78,27 +80,58 @@ class ExtractedMediaBundle:
         return "\n\n".join(sections).strip()
 
 
+def _is_non_public_ip(ip_obj: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    mapped = ip_obj.ipv4_mapped if isinstance(ip_obj, ipaddress.IPv6Address) else None
+    target = mapped if mapped is not None else ip_obj
+    return bool(
+        target.is_private
+        or target.is_loopback
+        or target.is_link_local
+        or target.is_multicast
+        or target.is_reserved
+        or target.is_unspecified
+    )
+
+
 def _validate_host_not_ssrf(hostname: str) -> None:
-    lowered = hostname.lower().strip(".")
+    lowered = hostname.lower().strip(".").strip("[]")
     if not lowered or lowered in BLOCKED_HOSTNAMES or lowered.endswith(".local"):
         raise UnsafeUrlError(f"Blocked internal or local hostname: {hostname}")
 
     try:
         ip_obj = ipaddress.ip_address(lowered)
     except ValueError:
-        if "." not in lowered:
+        parts = lowered.split(".")
+        if len(parts) < 2:
             raise UnsafeUrlError(f"Hostname must be a public domain: {hostname}") from None
+        # Block dotted-octal / hex / numeric non-canonical IP notations (e.g. 0177.0.0.1)
+        if all(part.isdigit() or part.startswith("0x") for part in parts if part):
+            raise UnsafeUrlError(
+                f"Blocked non-canonical numeric/octal IP notation: {hostname}"
+            ) from None
         return
 
-    if (
-        ip_obj.is_private
-        or ip_obj.is_loopback
-        or ip_obj.is_link_local
-        or ip_obj.is_multicast
-        or ip_obj.is_reserved
-        or ip_obj.is_unspecified
-    ):
+    if _is_non_public_ip(ip_obj):
         raise UnsafeUrlError(f"Blocked private/reserved IP address: {hostname}")
+
+
+def verify_resolved_host_not_ssrf(hostname: str) -> None:
+    """Resolve DNS (`getaddrinfo`) before live outbound HTTP to prevent DNS rebinding SSRF."""
+    _validate_host_not_ssrf(hostname)
+    try:
+        infos = socket.getaddrinfo(hostname, None, proto=socket.IPPROTO_TCP)
+    except OSError:
+        return
+    for info in infos:
+        addr_str = str(info[4][0]).split("%")[0]
+        try:
+            ip_obj = ipaddress.ip_address(addr_str)
+        except ValueError:
+            continue
+        if _is_non_public_ip(ip_obj):
+            raise UnsafeUrlError(
+                f"Blocked hostname '{hostname}' resolving to private/reserved IP {addr_str}"
+            )
 
 
 def canonicalize_url(raw_url: str) -> CanonicalUrlResult:
@@ -177,12 +210,28 @@ def canonicalize_url(raw_url: str) -> CanonicalUrlResult:
 
 
 class UrlExtractionCache:
-    """30-day SHA-256 `url_hash` extraction cache (in-memory + optional Redis)."""
+    """Bounded 30-day SHA-256 `url_hash` extraction cache (LRU in-memory + optional Redis)."""
 
-    def __init__(self, redis_url: str | None = None, ttl_seconds: int = CACHE_TTL_SECONDS) -> None:
+    def __init__(
+        self,
+        redis_url: str | None = None,
+        ttl_seconds: int = CACHE_TTL_SECONDS,
+        max_entries: int = 2048,
+    ) -> None:
         self._ttl = ttl_seconds
         self._redis_url = redis_url
-        self._memory: dict[str, tuple[float, ExtractedMediaBundle]] = {}
+        self._max_entries = max_entries
+        self._memory: OrderedDict[str, tuple[float, ExtractedMediaBundle]] = OrderedDict()
+        self._redis_client: Any = None
+
+    def _get_redis_client(self) -> Any:
+        if self._redis_client is None and self._redis_url:
+            import redis.asyncio as aioredis
+
+            self._redis_client = aioredis.from_url(  # type: ignore[no-untyped-call]
+                self._redis_url, decode_responses=True
+            )
+        return self._redis_client
 
     async def get(self, url_hash: str) -> ExtractedMediaBundle | None:
         now = time.time()
@@ -190,36 +239,30 @@ class UrlExtractionCache:
         if cached is not None:
             expires_at, bundle = cached
             if expires_at > now:
+                self._memory.move_to_end(url_hash)
                 return bundle
             self._memory.pop(url_hash, None)
 
-        if self._redis_url:
-            import redis.asyncio as aioredis
-
-            client = aioredis.from_url(self._redis_url, decode_responses=True)  # type: ignore[no-untyped-call]
-            try:
-                raw_json = await client.get(f"osmosis:url_cache:{url_hash}")
-                if raw_json:
-                    data = json.loads(raw_json)
-                    return ExtractedMediaBundle(**data)
-            finally:
-                await client.aclose()
+        client = self._get_redis_client()
+        if client is not None:
+            raw_json = await client.get(f"osmosis:url_cache:{url_hash}")
+            if raw_json:
+                data = json.loads(raw_json)
+                return ExtractedMediaBundle(**data)
         return None
 
     async def set(self, bundle: ExtractedMediaBundle) -> None:
+        if bundle.url_hash not in self._memory and len(self._memory) >= self._max_entries:
+            self._memory.popitem(last=False)
         self._memory[bundle.url_hash] = (time.time() + self._ttl, bundle)
-        if self._redis_url:
-            import redis.asyncio as aioredis
-
-            client = aioredis.from_url(self._redis_url, decode_responses=True)  # type: ignore[no-untyped-call]
-            try:
-                await client.setex(
-                    f"osmosis:url_cache:{bundle.url_hash}",
-                    self._ttl,
-                    json.dumps(asdict(bundle)),
-                )
-            finally:
-                await client.aclose()
+        self._memory.move_to_end(bundle.url_hash)
+        client = self._get_redis_client()
+        if client is not None:
+            await client.setex(
+                f"osmosis:url_cache:{bundle.url_hash}",
+                self._ttl,
+                json.dumps(asdict(bundle)),
+            )
 
     def clear(self) -> None:
         self._memory.clear()

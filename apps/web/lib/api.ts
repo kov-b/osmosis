@@ -38,9 +38,15 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   if (!res.ok) {
     let detail = `Request failed (${res.status})`;
     try {
-      const errBody = (await res.json()) as { detail?: string };
-      if (errBody.detail) {
+      const errBody = (await res.json()) as {
+        detail?: string | Array<{ msg?: string }>;
+      };
+      if (typeof errBody.detail === "string" && errBody.detail.trim()) {
         detail = errBody.detail;
+      } else if (Array.isArray(errBody.detail) && errBody.detail.length > 0) {
+        detail = errBody.detail
+          .map((item) => item.msg ?? JSON.stringify(item))
+          .join("; ");
       }
     } catch {
       // keep status fallback

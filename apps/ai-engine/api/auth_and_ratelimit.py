@@ -9,7 +9,7 @@ import json
 import threading
 import time
 import uuid
-from collections import deque
+from collections import OrderedDict, deque
 from collections.abc import Awaitable, Callable
 from typing import Any
 
@@ -107,6 +107,11 @@ def verify_hs256_jwt(token: str, *, secret_key: str, now_epoch: int | None = Non
         ) from exc
 
 
+DEV_JWT_PLACEHOLDERS = frozenset(
+    {"", "osmosis-dev-only-jwt-signing-key", "change-me-in-local-env-only"}
+)
+
+
 def resolve_authenticated_user(
     *,
     authorization: str | None,
@@ -115,18 +120,19 @@ def resolve_authenticated_user(
     settings: Settings,
 ) -> uuid.UUID:
     """Authenticate Bearer JWT if provided (or required in prod), else dev/demo tenant header."""
-    if (
-        settings.app_env == "production"
-        and settings.require_auth_in_prod
-        and settings.jwt_secret_key.strip()
-        in {"", "osmosis-dev-only-jwt-signing-key", "change-me-in-local-env-only"}
-    ):
+    is_placeholder_secret = settings.jwt_secret_key.strip() in DEV_JWT_PLACEHOLDERS
+    if settings.app_env in ("staging", "production") and is_placeholder_secret:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Production JWT_SECRET_KEY must not use a development placeholder.",
+            detail="Production/staging JWT_SECRET_KEY must not use a development placeholder.",
         )
 
     if authorization and authorization.strip():
+        if settings.app_env != "test" and is_placeholder_secret and not settings.mock_ai:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Live JWT verification requires a non-placeholder JWT_SECRET_KEY.",
+            )
         auth_val = authorization.strip()
         if not auth_val.lower().startswith("bearer "):
             raise HTTPException(
@@ -137,7 +143,7 @@ def resolve_authenticated_user(
         raw_jwt = auth_val[7:].strip()
         return verify_hs256_jwt(raw_jwt, secret_key=settings.jwt_secret_key)
 
-    if settings.app_env == "production" and settings.require_auth_in_prod:
+    if settings.app_env in ("staging", "production") and settings.require_auth_in_prod:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Bearer JWT authentication is required in production.",
@@ -157,23 +163,42 @@ def resolve_authenticated_user(
 
 
 class SlidingWindowRateLimiter:
-    """Thread-safe 60-second sliding-window rate limiter keyed by tenant/client identity."""
+    """Bounded LRU 60-second sliding-window rate limiter keyed by verified identity or IP."""
 
-    def __init__(self) -> None:
+    def __init__(self, max_buckets: int = 10_000) -> None:
         self._lock = threading.Lock()
-        self._hits: dict[str, deque[float]] = {}
+        self._max_buckets = max_buckets
+        self._hits: OrderedDict[str, deque[float]] = OrderedDict()
 
     def check_and_record(self, bucket_key: str, limit_rpm: int) -> tuple[bool, int]:
         now = time.monotonic()
         cutoff = now - 60.0
         with self._lock:
-            q = self._hits.setdefault(bucket_key, deque())
-            while q and q[0] <= cutoff:
-                q.popleft()
+            q = self._hits.get(bucket_key)
+            if q is not None:
+                while q and q[0] <= cutoff:
+                    q.popleft()
+                if not q:
+                    self._hits.pop(bucket_key, None)
+                    q = None
+
+            if q is None:
+                if len(self._hits) >= self._max_buckets:
+                    self._hits.popitem(last=False)
+                q = deque()
+                self._hits[bucket_key] = q
+            else:
+                self._hits.move_to_end(bucket_key)
+
             if len(q) >= limit_rpm:
                 return False, 0
             q.append(now)
             return True, max(0, limit_rpm - len(q))
+
+    @property
+    def active_bucket_count(self) -> int:
+        with self._lock:
+            return len(self._hits)
 
     def reset(self) -> None:
         with self._lock:
@@ -184,7 +209,7 @@ GLOBAL_RATE_LIMITER = SlidingWindowRateLimiter()
 
 
 class RateLimitMiddleware(BaseHTTPMiddleware):
-    """Enforces per-tenant/IP sliding-window RPM ceiling on `/v1/*` routes."""
+    """Enforces per-verified-JWT or per-client-IP sliding-window RPM ceiling on `/v1/*`."""
 
     async def dispatch(
         self,
@@ -197,12 +222,17 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         settings_provider = request.app.dependency_overrides.get(get_settings, get_settings)
         cfg: Settings = settings_provider()
 
-        bucket = (
-            request.headers.get("Authorization")
-            or request.headers.get("X-User-Id")
-            or request.headers.get("X-Osmosis-User-Id")
-            or (request.client.host if request.client else "local")
-        )
+        client_ip = request.client.host if request.client else "local"
+        bucket = f"ip:{client_ip}"
+        auth_header = request.headers.get("Authorization")
+        if auth_header and auth_header.strip().lower().startswith("bearer "):
+            raw_token = auth_header.strip()[7:].strip()
+            try:
+                verified_sub = verify_hs256_jwt(raw_token, secret_key=cfg.jwt_secret_key)
+                bucket = f"jwt:{verified_sub}"
+            except HTTPException:
+                bucket = f"ip:{client_ip}"
+
         allowed, remaining = GLOBAL_RATE_LIMITER.check_and_record(bucket, cfg.rate_limit_rpm)
         if not allowed:
             return JSONResponse(

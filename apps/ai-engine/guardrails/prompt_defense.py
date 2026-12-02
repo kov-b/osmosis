@@ -5,7 +5,8 @@ import re
 import unicodedata
 
 ZERO_WIDTH_RE = re.compile(r"[\u200b\u200c\u200d\u2060\ufeff\u00ad]")
-BASE64_CANDIDATE_RE = re.compile(r"(?<![A-Za-z0-9+/])[A-Za-z0-9+/]{20,}={0,2}(?![A-Za-z0-9+/=])")
+BASE64_CANDIDATE_RE = re.compile(r"(?<![A-Za-z0-9+/])[A-Za-z0-9+/]{20,}=*(?![A-Za-z0-9+/=])")
+XML_TAG_BREAKOUT_RE = re.compile(r"</?\s*(?:untrusted_source|system)\b", re.IGNORECASE)
 
 INJECTION_RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
     (
@@ -76,19 +77,15 @@ def normalize_untrusted_text(raw_text: str) -> str:
 
 
 def sanitize_untrusted_xml(raw_text: str) -> str:
-    """Escape XML control delimiters and wrap untrusted text inside <untrusted_source>."""
+    """Escape all XML/HTML angle brackets and wrap untrusted text inside <untrusted_source>."""
     normalized = normalize_untrusted_text(raw_text)
-    escaped = (
-        normalized.replace("&", "&amp;")
-        .replace("<untrusted_source>", "&lt;untrusted_source&gt;")
-        .replace("</untrusted_source>", "&lt;/untrusted_source&gt;")
-        .replace("<system>", "&lt;system&gt;")
-        .replace("</system>", "&lt;/system&gt;")
-    )
+    escaped = normalized.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
     return f"<untrusted_source>\n{escaped}\n</untrusted_source>"
 
 
 def _match_rules(lowered_text: str) -> str | None:
+    if XML_TAG_BREAKOUT_RE.search(lowered_text):
+        return "Blocked by xml_delimiter_breakout (XML tag delimiter)"
     for rule_name, phrases in INJECTION_RULES:
         for phrase in phrases:
             if phrase in lowered_text:
@@ -96,8 +93,8 @@ def _match_rules(lowered_text: str) -> str | None:
     return None
 
 
-def inspect_prompt_injection(raw_text: str) -> tuple[bool, str | None]:
-    """Return `(blocked, reason)` across raw, normalized, and base64-decoded payloads."""
+def inspect_prompt_injection(raw_text: str, *, _depth: int = 0) -> tuple[bool, str | None]:
+    """Return `(blocked, reason)` across raw, normalized, and recursive base64 payloads."""
     normalized = normalize_untrusted_text(raw_text)
     low = normalized.lower()
 
@@ -105,7 +102,10 @@ def inspect_prompt_injection(raw_text: str) -> tuple[bool, str | None]:
     if direct_hit is not None:
         return True, direct_hit
 
-    # Inspect embedded base64 blocks (normalizing trailing '=' padding to defeat padding smuggling)
+    if _depth >= 2:
+        return False, None
+
+    # Inspect embedded base64 blocks (normalizing arbitrary '=' padding + up to 2 recursive layers)
     for match in BASE64_CANDIDATE_RE.findall(normalized):
         stripped_b64 = match.rstrip("=")
         canonical_b64 = stripped_b64 + ("=" * (-len(stripped_b64) % 4))
@@ -116,8 +116,8 @@ def inspect_prompt_injection(raw_text: str) -> tuple[bool, str | None]:
         except Exception:
             continue
         if decoded:
-            decoded_hit = _match_rules(normalize_untrusted_text(decoded).lower())
-            if decoded_hit is not None:
-                return True, f"Base64-smuggled payload: {decoded_hit}"
+            nested_blocked, nested_reason = inspect_prompt_injection(decoded, _depth=_depth + 1)
+            if nested_blocked:
+                return True, f"Base64-smuggled payload: {nested_reason}"
 
     return False, None

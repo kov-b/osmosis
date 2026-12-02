@@ -876,7 +876,10 @@ class LangGraphLifestyleCompiler:
         builder.add_node("node_6_hitl_interrupt", self._node_6_hitl_interrupt)
 
         builder.add_edge(START, "node_1_atomizer")
-        builder.add_edge("node_1_atomizer", "node_2_hybrid_retriever")
+        builder.add_conditional_edges(
+            "node_1_atomizer",
+            lambda s: END if s.get("injection_blocked") else "node_2_hybrid_retriever",
+        )
         builder.add_edge("node_2_hybrid_retriever", "node_3_dedupe_and_nli")
         builder.add_edge("node_3_dedupe_and_nli", "node_4_grounded_validator")
         builder.add_edge("node_4_grounded_validator", "node_5_chronobiology_slotter")
@@ -887,19 +890,45 @@ class LangGraphLifestyleCompiler:
 
     async def _node_1_atomizer(self, state: CompilationState) -> dict[str, Any]:
         raw_text = state.get("untrusted_raw_text", "")
+        if detect_prompt_injection(raw_text):
+            return {"injection_blocked": True, "atom_drafts": []}
+
         adapter = LLMAdapter(settings=self._settings)
-        await adapter.complete(
+        resp = await adapter.complete(
             LLMRequest(
                 task_name="node1_atomize_and_classify",
-                system_prompt="Split untrusted input into atomic Pydantic AtomDraft JSON items.",
+                system_prompt=(
+                    "Split untrusted input into a JSON array of objects with exact keys: "
+                    "title, claim_summary, anchor_cue, domain_slug (sleep-circadian, "
+                    "nutrition-metabolic, fitness-movement, focus-productivity, "
+                    "mindfulness-stress, learning-cognition, skincare-dermatology, "
+                    "ai-engineering, social-relationships, environment-ergonomics, "
+                    "financial-habits), slot_key (upon_waking, morning_ramp, deep_work, "
+                    "midday_fuel, afternoon_reset, evening_movement, wind_down, sleep), "
+                    "primitive_type (micro_habit, contextual_rule, experiment, mental_model), "
+                    "validation_lens (empirical, technical, traditional). Output ONLY JSON."
+                ),
                 user_prompt="Extract actionable protocols strictly from <untrusted_source>.",
                 untrusted_context=raw_text,
             )
         )
-        if detect_prompt_injection(raw_text):
-            return {"injection_blocked": True, "atom_drafts": []}
+        drafts: list[AtomDraft] = []
+        if not resp.mock and not resp.fallback_used:
+            cleaned = resp.content.strip()
+            if cleaned.startswith("```"):
+                lines = cleaned.splitlines()
+                cleaned = "\n".join(lines[1:-1] if lines[-1].startswith("```") else lines[1:])
+            try:
+                parsed = json.loads(cleaned)
+                items = parsed if isinstance(parsed, list) else [parsed]
+                drafts = [
+                    AtomDraft.model_validate(item) for item in items if isinstance(item, dict)
+                ]
+            except Exception:
+                drafts = []
 
-        drafts = split_into_atom_drafts(raw_text)
+        if not drafts:
+            drafts = split_into_atom_drafts(raw_text)
         return {
             "injection_blocked": False,
             "atom_drafts": [d.model_dump() for d in drafts],
@@ -1129,6 +1158,13 @@ class LangGraphLifestyleCompiler:
         cfg = {"configurable": {"thread_id": thread_id}}
         snap = await self._graph.aget_state(cfg)
         return tuple(str(n) for n in snap.next)
+
+    def delete_thread_sync(self, thread_id: str) -> None:
+        """Purge checkpointed thread state from MemorySaver during GDPR cascading delete."""
+        if hasattr(self._checkpointer, "delete_thread"):
+            self._checkpointer.delete_thread(thread_id)
+        elif hasattr(self._checkpointer, "storage"):
+            self._checkpointer.storage.pop(thread_id, None)
 
 
 def dumps_proposals_json(proposals: list[dict[str, Any]]) -> str:

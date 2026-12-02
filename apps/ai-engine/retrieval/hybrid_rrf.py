@@ -123,19 +123,21 @@ def retrieve_candidates(
     sparse_map = compute_bm25_scores(query_text, docs)
 
     dense_sorted = sorted(docs, key=lambda d: dense_map[d.doc_id], reverse=True)
-    sparse_sorted = sorted(
-        docs, key=lambda d: (sparse_map[d.doc_id], dense_map[d.doc_id]), reverse=True
+    sparse_nonzero = sorted(
+        (d for d in docs if sparse_map[d.doc_id] > 0.0),
+        key=lambda d: sparse_map[d.doc_id],
+        reverse=True,
     )
 
     rrf_map = reciprocal_rank_fusion(
         [d.doc_id for d in dense_sorted],
-        [d.doc_id for d in sparse_sorted],
+        [d.doc_id for d in sparse_nonzero],
     )
 
     hits: list[ScoredRetrievalHit] = [
         ScoredRetrievalHit(
             doc=d,
-            dense_cosine=dense_map[d.doc_id],
+            dense_cosine=0.0 if mode == "pure_sparse" else dense_map[d.doc_id],
             sparse_bm25=sparse_map[d.doc_id],
             rrf_score=rrf_map[d.doc_id],
             rerank_score=0.0,

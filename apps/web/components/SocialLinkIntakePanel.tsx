@@ -167,27 +167,37 @@ export function SocialLinkIntakePanel({
     },
     targetUrl: string
   ) => {
-    const alreadyExists = domains.some((dom) =>
-      dom.atoms.some(
-        (a) =>
-          a.status !== "archived" &&
-          a.status !== "rejected" &&
-          a.title.toLowerCase() === seedAtom.title.toLowerCase()
-      )
-    );
-    if (!alreadyExists) {
-      await submitManualCapture({
-        ...seedAtom,
-        primitive_type: "micro_habit",
-      });
-      await onRoutineMutated(`Seeded baseline "${seedAtom.title}" for live demo.`);
+    setErrorText(null);
+    try {
+      const alreadyExists = domains.some((dom) =>
+        dom.atoms.some(
+          (a) =>
+            a.status !== "archived" &&
+            a.status !== "rejected" &&
+            a.title.toLowerCase() === seedAtom.title.toLowerCase()
+        )
+      );
+      if (!alreadyExists) {
+        await submitManualCapture({
+          ...seedAtom,
+          primitive_type: "micro_habit",
+        });
+        await onRoutineMutated(`Seeded baseline "${seedAtom.title}" for live demo.`);
+      }
+      setUrlInput(targetUrl);
+      await startUrlCompilation(targetUrl);
+    } catch (err) {
+      setErrorText(
+        err instanceof Error ? err.message : "Could not run live demo sequence."
+      );
     }
-    setUrlInput(targetUrl);
-    await startUrlCompilation(targetUrl);
   };
 
   const startExcerptCompilation = async (rawExcerpt: string) => {
-    if (rawExcerpt.trim().length < 5) return;
+    if (rawExcerpt.trim().length < 10) {
+      setErrorText("Please enter at least 10 characters to compile an excerpt.");
+      return;
+    }
     setErrorText(null);
     setSubmitting(true);
     setProposals([]);
@@ -497,7 +507,7 @@ export function SocialLinkIntakePanel({
               id="excerpt-textarea"
               data-testid="excerpt-textarea"
               required
-              minLength={5}
+              minLength={10}
               rows={3}
               value={excerptInput}
               onChange={(e) => setExcerptInput(e.target.value)}
@@ -891,11 +901,33 @@ export function SocialLinkIntakePanel({
                     <span className="text-xs font-bold">
                       {index + 1}. {prop.title}
                     </span>
-                    <span className="osm-badge-indigo rounded-full px-2.5 py-0.5 font-mono text-xs font-semibold">
-                      {prop.domain_slug} → {prop.slot_key}
-                    </span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {prop.memory_action === "merge_duplicate" && (
+                        <span className="osm-badge-emerald rounded-full px-2 py-0.5 text-xs font-bold">
+                          Duplicate Merge
+                        </span>
+                      )}
+                      {prop.memory_action === "conflict_card" && (
+                        <span className="osm-badge-amber rounded-full px-2 py-0.5 text-xs font-bold">
+                          Conflict: {prop.matched_atom_title}
+                        </span>
+                      )}
+                      <span className="osm-badge-indigo rounded-full px-2.5 py-0.5 font-mono text-xs font-semibold">
+                        {prop.domain_slug} → {prop.slot_key}
+                      </span>
+                    </div>
                   </div>
                   <p className="osm-muted mt-1 text-xs">{prop.claim_summary}</p>
+                  {prop.red_flag_warning && (
+                    <p className="mt-1.5 text-xs font-semibold text-red-700 dark:text-red-300">
+                      {prop.red_flag_warning}
+                    </p>
+                  )}
+                  {prop.safety_caveat && (
+                    <p className="osm-muted mt-1 text-xs italic">
+                      Safety Note: {prop.safety_caveat}
+                    </p>
+                  )}
                 </li>
               ))}
             </ul>

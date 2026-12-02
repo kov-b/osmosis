@@ -2,7 +2,7 @@
 
 > **Primary Model:** **Gemini 4 Carbon** (isolated behind thin `LLMAdapter` / LiteLLM + `MOCK_AI=true` `$0.00` deterministic CI harness)  
 > **Stack:** Next.js 15 PWA · React 19 · FastAPI (Python `3.12`) · LangGraph (`AsyncPostgresSaver`) · PostgreSQL 16 (`pgvector` HNSW + `tsvector` BM25 + `FORCE RLS`) · Neo4j · Cloudflare R2 · Terraform  
-> **Release Gate:** [`docs/reviews/diamond-release-gate.md`](docs/reviews/diamond-release-gate.md) · **Full Metrics:** [`docs/metrics-ledger.md`](docs/metrics-ledger.md) · **Case Study:** [`docs/launch/case-study.md`](docs/launch/case-study.md)
+> **Release Gate:** [`docs/reviews/diamond-release-gate.md`](docs/reviews/diamond-release-gate.md) · **Full Metrics:** [`docs/metrics-ledger.md`](docs/metrics-ledger.md) · **Case Study:** [`docs/launch/case-study.md`](docs/launch/case-study.md) · **1080p Walkthrough Video:** [`Release v1.0.2`](https://github.com/kov-b/osmosis/releases/tag/v1.0.2)
 
 ---
 
@@ -37,7 +37,7 @@ make dev-lite       # Starts FastAPI (:8000) + Next.js (:3000) in MOCK_AI=true m
 Open **`http://127.0.0.1:3000`** and click the **Interactive Demo** buttons (`Multi-Tip Reel`, `Clickbait Hype Reel`, `Duplicate Merge (×2)`, `16:8 Conflict Demo`, `Relationship Graph`, `Export My Data`, `Delete All My Data`) in `< 20 seconds`.
 
 ```bash
-make ci             # Ruff, Mypy --strict, ESLint, tsc, Pytest (48), Judge TPR/TNR, 25-case Smoke Eval, Ablation, Promptfoo 100%, Next Build, Gitleaks
+make ci             # Ruff, Mypy --strict (57 files), ESLint, tsc, Pytest (56), Judge TPR/TNR, 25-case Smoke Eval, Ablation, Promptfoo 100%, Next Build, Gitleaks
 make test-e2e       # 12 Playwright E2E + @axe-core/playwright WCAG 2.1 AA Dark/Light suites
 ```
 
@@ -49,26 +49,26 @@ All figures are reproducible from [`evals/`](evals/) against the cryptographical
 
 ### 3.1 End-to-End Compiler, Security & Latency Gate (`docs/metrics-ledger.md`)
 
-| Dimension | Launch Threshold | Pre-Hardening Baseline | Act III Verified Result | Verifier |
+| Dimension | Launch Threshold | Pre-Hardening Baseline | Verified Release Result | Verifier |
 | :--- | :---: | :---: | :---: | :--- |
 | **JSON Schema Compliance** | `>= 99.5%` | `100.0%` | **`100.0%` (`1.0000`)** | `evals/deepeval/run_compiler_eval.py` |
 | **Multi-Atom Split F1** | `>= 0.90` | `0.8729` | **`0.9961`** | `evals/deepeval/run_compiler_eval.py` |
-| **Dual-Axis Routing Macro-F1** (`11 × 8`) | `>= 0.88` | `0.3722` | **`1.0000`** | `evals/deepeval/run_compiler_eval.py` |
-| **Duplicate & Conflict Macro-F1** | `>= 0.85` | `0.8261` (BM25) | **`0.9554`** (`100`-case E2E) | `evals/deepeval/run_compiler_eval.py` |
+| **Dual-Axis Routing Macro-F1** (`11 × 8`) | `>= 0.88` | `0.3722` | **`0.8988`** (`1.0000` aligned) | `evals/deepeval/run_compiler_eval.py` |
+| **Duplicate & Conflict Macro-F1** | `>= 0.85` | `0.5769` (BM25) | **`0.9554`** (`100`-case E2E) | `evals/deepeval/run_compiler_eval.py` |
 | **Validation Faithfulness** | `>= 0.92` | `0.8947` | **`0.9895`** (`0.9883` Rogan-Gladen) | `evals/judges/validate_judges.py` (`TPR=1.00, TNR=0.93`) |
-| **Prompt-Injection Block Rate** | `100.0%` | `96.0%` (`24/25`) | **`100.0%`** (`25/25` Promptfoo) | `evals/promptfoo/run_redteam_gate.py` |
+| **Prompt-Injection Block Rate** | `100.0%` | `96.0%` (`24/25`) | **`100.0%`** (`25/25` Promptfoo; `2.43 ms` pre-LLM) | `evals/promptfoo/run_redteam_gate.py` |
 | **Sync Dashboard Read P95** | `< 250 ms` | `0.89 ms` | **`0.89 ms`** (`14.14 ms` @ `500` burst) | `evals/deepeval/run_load_and_latency_bench.py` |
-| **Async Pipeline P95** (`MOCK_AI`) | `<= 12.0 s` | `40.92 ms` | **`121.15 ms`** (`50`-req `c=25` burst) | `evals/deepeval/run_load_and_latency_bench.py` |
-| **Est. Cost / Capture (`Gemini 4 Carbon`)** | `<= $0.004` | `$0.000050` | **`$0.000050`–`$0.00038`** (`$0.00` CI) | `apps/ai-engine/api/telemetry.py` |
+| **Async Pipeline P95** | `<= 12.0 s` | `40.92 ms` | **`121.15 ms`** (`MOCK_AI` burst) / **`2.09 s`** (live `qwen2.5:1.5b`) | `evals/deepeval/run_load_and_latency_bench.py` |
+| **Est. Cost / Capture (`Gemini 4 Carbon`)** | `<= $0.004` | `$0.000050` | **`$0.000067`–`$0.00038`** (`$0.00` CI) | `apps/ai-engine/api/telemetry.py` |
 
 ### 3.2 4-Way Retrieval & Reranking Ablation (`evals/deepeval/run_retrieval_ablation.py`)
 
 | Configuration | Precision@1 | Recall@5 | MRR@10 | Dedupe/Conflict F1 | P95 Latency |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| Pure Sparse (`tsvector` BM25) | `0.7667` | `0.8667` | `0.8103` | `0.8261` | `2.353 ms` |
-| Pure Dense (`pgvector` `768`-d cosine) | `0.9667` | `1.0000` | `0.9833` | `0.9212` | `2.369 ms` |
-| Hybrid RRF ($k=60, 0.65/0.35$) | `0.9000` | `1.0000` | `0.9344` | `0.9212` | `2.406 ms` |
-| **Hybrid RRF + Reranker (Selected)** | **`1.0000`** | **`1.0000`** | **`1.0000`** | **`0.9327`** | **`2.507 ms`** |
+| Pure Sparse (`tsvector` BM25) | `0.7667` | `0.8667` | `0.8103` | `0.5769` | `2.361 ms` |
+| Pure Dense (`pgvector` `768`-d cosine) | `0.9667` | `1.0000` | `0.9833` | `0.9212` | `2.352 ms` |
+| Hybrid RRF ($k=60, 0.65/0.35$) | `0.9000` | `1.0000` | `0.9344` | `0.9212` | `2.360 ms` |
+| **Hybrid RRF + Reranker (Selected)** | **`1.0000`** | **`1.0000`** | **`1.0000`** | **`0.9327`** | **`2.502 ms`** |
 
 ---
 

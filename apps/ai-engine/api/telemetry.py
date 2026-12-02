@@ -5,7 +5,9 @@ from __future__ import annotations
 import hashlib
 import math
 import re
+import threading
 import uuid
+from collections import deque
 from datetime import UTC, datetime
 from typing import Any
 
@@ -17,7 +19,7 @@ GEMINI_4_CARBON_OUTPUT_USD_PER_1M = 0.60
 
 EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
 SECRET_TOKEN_RE = re.compile(
-    r"(?:Bearer\s+[A-Za-z0-9._\-]{12,}|sk-[A-Za-z0-9_\-]{12,}|AIza[0-9A-Za-z_\-]{20,})",
+    r"(?:Bearer\s+[A-Za-z0-9._~+/=\-]{12,}|sk-[A-Za-z0-9_\-]{12,}|AIza[0-9A-Za-z_\-]{20,})",
     re.IGNORECASE,
 )
 PHONE_RE = re.compile(r"(?<!\d)(?:\+?\d{1,2}[\s.\-]?)?\(?\d{3}\)?[\s.\-]\d{3}[\s.\-]\d{4}(?!\d)")
@@ -76,7 +78,8 @@ class TelemetryCollector:
 
     def __init__(self, max_spans: int = 2000) -> None:
         self._max_spans = max_spans
-        self._spans: list[TelemetrySpan] = []
+        self._lock = threading.Lock()
+        self._spans: deque[TelemetrySpan] = deque(maxlen=max_spans)
 
     def record_llm_span(
         self,
@@ -117,16 +120,18 @@ class TelemetryCollector:
             attributes=safe_attrs,
             recorded_at=datetime.now(UTC),
         )
-        self._spans.append(span)
-        if len(self._spans) > self._max_spans:
-            self._spans = self._spans[-self._max_spans :]
+        with self._lock:
+            self._spans.append(span)
         return span
 
     def recent_spans(self, limit: int = 100) -> list[TelemetrySpan]:
-        return list(self._spans[-limit:])
+        with self._lock:
+            items = list(self._spans)
+        return items[-limit:]
 
     def clear(self) -> None:
-        self._spans.clear()
+        with self._lock:
+            self._spans.clear()
 
 
 _GLOBAL_TELEMETRY = TelemetryCollector()

@@ -1,6 +1,6 @@
 # 90-Second Technical Walkthrough Video Script (`docs/launch/demo-script.md`)
 
-> **Format:** `1920×1080` @ `60 fps`, Dark/Light Split Showcase, Crisp Studio Mic, Zero Filler.  
+> **Format:** `1920×1080` VP9 `.webm` (`osmosis-demo-walkthrough-1080p.webm` attached to [GitHub Release `v1.0.2`](https://github.com/kov-b/osmosis/releases/tag/v1.0.2)), Dark/Light Split Showcase.  
 > **Pre-Recording Setup:** Run `make dev-lite`, open `http://127.0.0.1:3000` alongside terminal showing `evals/deepeval/compiler_eval_results.json` & OTel span output.
 
 ---

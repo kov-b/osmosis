@@ -5,6 +5,7 @@ import hashlib
 import json
 import time
 import uuid
+from collections import OrderedDict
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 from typing import Literal
@@ -242,8 +243,14 @@ class IngestionOrchestrator:
         self._cache = UrlExtractionCache(
             redis_url=settings.redis_url if settings.use_redis_queue else None
         )
-        self._jobs: dict[uuid.UUID, _MutableJobState] = {}
+        self._max_jobs = 5000
+        self._jobs: OrderedDict[uuid.UUID, _MutableJobState] = OrderedDict()
         self._tasks: set[asyncio.Task[None]] = set()
+
+    def _register_job(self, job: _MutableJobState) -> None:
+        if job.job_id not in self._jobs and len(self._jobs) >= self._max_jobs:
+            self._jobs.popitem(last=False)
+        self._jobs[job.job_id] = job
 
     @property
     def graph_store(self) -> Neo4jRelationshipStore:
@@ -275,16 +282,23 @@ class IngestionOrchestrator:
             source_type=canonical.source_type,
             cache_hit=cached_bundle is not None,
         )
-        self._jobs[job_id] = job
+        self._register_job(job)
 
         if run_inline:
-            await self._execute_pipeline(job, cached_bundle=cached_bundle)
+            await self._execute_pipeline_guarded(job, cached_bundle=cached_bundle)
         elif self._settings.use_redis_queue:
             from ingestion.worker import enqueue_arq_ingestion_job
 
-            await enqueue_arq_ingestion_job(self._settings.redis_url, job_id)
+            await enqueue_arq_ingestion_job(
+                self._settings.redis_url,
+                job_id,
+                user_id=user_id,
+                canonical_url=canonical.canonical_url,
+            )
         else:
-            task = asyncio.create_task(self._execute_pipeline(job, cached_bundle=cached_bundle))
+            task = asyncio.create_task(
+                self._execute_pipeline_guarded(job, cached_bundle=cached_bundle)
+            )
             self._tasks.add(task)
             task.add_done_callback(self._tasks.discard)
 
@@ -312,7 +326,7 @@ class IngestionOrchestrator:
             source_type="manual_text",
             cache_hit=False,
         )
-        self._jobs[job_id] = job
+        self._register_job(job)
         bundle = ExtractedMediaBundle(
             canonical_url=job.canonical_url,
             url_hash=text_hash,
@@ -322,7 +336,7 @@ class IngestionOrchestrator:
             caption_text=raw_text.strip(),
             extraction_tier=1,
         )
-        task = asyncio.create_task(self._execute_text_bundle(job, bundle))
+        task = asyncio.create_task(self._execute_text_bundle_guarded(job, bundle))
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
         return UrlCaptureAcceptedResponse(
@@ -334,21 +348,52 @@ class IngestionOrchestrator:
             cache_hit=False,
         )
 
-    async def _execute_text_bundle(
+    async def _execute_text_bundle_guarded(
         self,
         job: _MutableJobState,
         bundle: ExtractedMediaBundle,
     ) -> None:
-        job.emit_stage("extracting", "Atomizing multi-point excerpt...")
-        await asyncio.sleep(0.01)
-        await self._run_langgraph_compiler(job, bundle)
+        try:
+            job.emit_stage("extracting", "Atomizing multi-point excerpt...")
+            await asyncio.sleep(0.01)
+            await self._run_langgraph_compiler(job, bundle)
+        except Exception as exc:
+            job.emit_stage("rejected", f"Compilation failed safely ({exc.__class__.__name__}).")
 
-    async def process_job_by_id(self, job_id: uuid.UUID) -> None:
+    async def _execute_pipeline_guarded(
+        self,
+        job: _MutableJobState,
+        *,
+        cached_bundle: ExtractedMediaBundle | None,
+    ) -> None:
+        try:
+            await self._execute_pipeline(job, cached_bundle=cached_bundle)
+        except Exception as exc:
+            job.emit_stage("rejected", f"Pipeline failed safely ({exc.__class__.__name__}).")
+
+    async def process_job_by_id(
+        self,
+        job_id: uuid.UUID,
+        *,
+        user_id: uuid.UUID | None = None,
+        canonical_url: str = "",
+    ) -> None:
         job = self._jobs.get(job_id)
         if job is None:
-            return
+            if user_id is None or not canonical_url:
+                return
+            canonical = canonicalize_url(canonical_url)
+            job = _MutableJobState(
+                job_id=job_id,
+                user_id=user_id,
+                canonical_url=canonical.canonical_url,
+                url_hash=canonical.url_hash,
+                source_type=canonical.source_type,
+                cache_hit=False,
+            )
+            self._register_job(job)
         cached = await self._cache.get(job.url_hash)
-        await self._execute_pipeline(job, cached_bundle=cached)
+        await self._execute_pipeline_guarded(job, cached_bundle=cached)
 
     async def _execute_pipeline(
         self,
@@ -596,8 +641,14 @@ class IngestionOrchestrator:
                 if existing.stage in TERMINAL_OR_PAUSED_STAGES:
                     return
 
-            while True:
-                next_evt = await asyncio.wait_for(queue.get(), timeout=25.0)
+            keepalives = 0
+            while keepalives < 6:
+                try:
+                    next_evt = await asyncio.wait_for(queue.get(), timeout=25.0)
+                except TimeoutError:
+                    keepalives += 1
+                    yield ": keepalive\n\n"
+                    continue
                 frame = {
                     "job_id": str(job.job_id),
                     "stage": next_evt.stage,
@@ -621,6 +672,7 @@ class IngestionOrchestrator:
         to_remove = [jid for jid, st in self._jobs.items() if st.user_id == user_id]
         for jid in to_remove:
             self._jobs.pop(jid, None)
+            self._compiler.delete_thread_sync(str(jid))
         return len(to_remove)
 
     def count_user_jobs(self, user_id: uuid.UUID) -> int:

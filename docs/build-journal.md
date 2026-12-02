@@ -271,3 +271,20 @@ Executing final line-by-line completeness sweep (`specs/08-final-release-complet
    - Wired `POST /v1/captures/text` (`submitTextExcerpt`) into `SocialLinkIntakePanel.tsx` (`Book Excerpt (3 Atoms)` 1-click demo + `Book / PDF Paste` mode toggle) and added `Mental Model · Spaced Review` badges in `TaxonomyBentoExplorer.tsx`.
 3. **[21:45 EST] Full Verification Suite & `v1.0.0` Release Tag**
    - Added `tests/test_auth_ratelimit_and_excerpt.py` (`3/3 PASS`) and expanded `act4-live-demo.spec.ts` (`12/12` Playwright E2E + Dark/Light WCAG 2.1 AA suites).
+
+---
+
+## Session 010 — 2026-12-02: Staff-Engineer Audit (`ER-01`..`ER-13`), Live Local Neural Benchmark (`MOCK_AI=false`) & `v1.0.2` Release Polish
+
+### Current Focus
+Completing post-release hardening (`docs/reviews/engineer-review-01.md`), running genuine `MOCK_AI=false` neural inference (`ollama/qwen2.5:1.5b`), recording the `1080p` walkthrough video, and configuring GitHub repository governance (`main` branch protection + topics).
+
+### Completed Actions & Decisions
+1. **[18:05 EST] 13-Finding Systems & Security Review Remediation (`ER-01`–`ER-13`)**
+   - Flipped `REQUIRE_AUTH_IN_PROD` to fail-closed (`True`), bound `osmosis-jwt-secret-key` in Terraform, and hardened `RateLimitMiddleware` (`10,000`-key LRU `OrderedDict` keyed by verified JWT `sub` or client IP).
+   - Added dotted-octal/IPv4-mapped/DNS-rebinding SSRF guards (`url_router.py`), unconditional XML angle-bracket escaping + recursive Base64 decoding + pre-LLM Node 1 short-circuit (`prompt_defense.py`, `compiler.py`), `MemorySaver` thread cleanup on cascading delete, and per-proposal multi-atom safety/conflict badges (`SocialLinkIntakePanel.tsx`).
+   - Added `tests/test_engineer_review_remediations.py` (`8/8 PASS`; total `56` Pytest cases + `2/2` PG16 RLS).
+2. **[18:14 EST] Live Neural Compiler Benchmark (`MOCK_AI=false`, `ollama/qwen2.5:1.5b`)**
+   - Executed end-to-end 6-node compilation with `ENABLE_PROVIDER_FALLBACK=false`: **`P50 = 1,961.57 ms`**, **`P95 = 2,086.99 ms`** (`<= 12.0 s` SLA, `0` fallbacks), and pre-LLM prompt-injection block in **`2.43 ms`**.
+3. **[18:18 EST] `1080p` Walkthrough Video & GitHub Governance**
+   - Recorded full `1920×1080` walkthrough (`osmosis-demo-walkthrough-1080p.webm`) attached to GitHub Release `v1.0.2`, configured repository topics/description, and enabled `main` branch protection requiring `Osmosis CI Gate`.

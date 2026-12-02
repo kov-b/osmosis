@@ -162,10 +162,13 @@ async def run_ablation() -> dict[str, Any]:
                 rank_pos = ranked_ids[:10].index(target_id) + 1
                 mrr_sum += 1.0 / rank_pos
 
-            # For pure_sparse mode, judge uses top sparse candidate directly
+            # For pure_sparse mode, derive similarity strictly from BM25 (zero dense leakage)
             eval_hits = ranked[:5]
-            if mode == "pure_sparse" and eval_hits and eval_hits[0].sparse_bm25 <= 0.0:
-                eval_hits = [replace(eval_hits[0], dense_cosine=0.0)]
+            if mode == "pure_sparse":
+                eval_hits = [
+                    replace(h, dense_cosine=round(min(0.95, h.sparse_bm25 / 6.5), 6))
+                    for h in eval_hits
+                ]
 
             verdict = await evaluate_dedupe_or_conflict(
                 draft_title=q_text[:60],
@@ -203,11 +206,17 @@ async def run_ablation() -> dict[str, Any]:
                 else cands[:5]
             )
             latencies_ms.append((time.perf_counter() - t0) * 1000.0)
+            neg_hits = ranked
+            if mode == "pure_sparse":
+                neg_hits = [
+                    replace(h, dense_cosine=round(min(0.95, h.sparse_bm25 / 6.5), 6))
+                    for h in ranked
+                ]
             verdict = await evaluate_dedupe_or_conflict(
                 draft_title=q_text[:60],
                 draft_summary=q_text,
                 draft_domain=q_domain,
-                top_hits=ranked,
+                top_hits=neg_hits,
                 adapter=adapter,
             )
             y_true.append("new_atom")

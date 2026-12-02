@@ -14,6 +14,9 @@ export function KnowledgeGraphExplorer() {
       .then((res) => {
         if (active) setGraph(res);
       })
+      .catch(() => {
+        if (active) setGraph(null);
+      })
       .finally(() => {
         if (active) setLoading(false);
       });

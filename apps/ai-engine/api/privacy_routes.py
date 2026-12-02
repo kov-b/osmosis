@@ -2,7 +2,8 @@
 
 import json
 import uuid
-from typing import Annotated
+import weakref
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
@@ -20,17 +21,16 @@ from retrieval.neo4j_sync import GraphExplorerResponse
 
 router = APIRouter(tags=["privacy-and-graph"])
 
-_R2_BY_REPO_ID: dict[int, R2ArtifactStore] = {}
+_R2_BY_REPO: weakref.WeakKeyDictionary[Any, R2ArtifactStore] = weakref.WeakKeyDictionary()
 
 
 def get_r2_artifact_store(
     repo: Annotated[LifestyleRepository, Depends(get_lifestyle_repository)],
 ) -> R2ArtifactStore:
-    key = id(repo)
-    existing = _R2_BY_REPO_ID.get(key)
+    existing = _R2_BY_REPO.get(repo)
     if existing is None:
         existing = R2ArtifactStore()
-        _R2_BY_REPO_ID[key] = existing
+        _R2_BY_REPO[repo] = existing
     return existing
 
 

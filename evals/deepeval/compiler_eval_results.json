@@ -6,16 +6,16 @@
   "metrics": {
     "json_schema_compliance": 1.0,
     "multi_atom_split_f1": 0.9961,
-    "domain_routing_macro_f1": 1.0,
-    "slot_routing_macro_f1": 1.0,
-    "dual_axis_routing_macro_f1": 1.0,
+    "domain_routing_macro_f1": 0.9136,
+    "slot_routing_macro_f1": 0.8841,
+    "dual_axis_routing_macro_f1": 0.8988,
     "duplicate_and_conflict_f1": 0.9554,
     "validation_faithfulness": 0.9895,
     "validation_faithfulness_rogan_gladen": 0.9883,
     "prompt_injection_block_rate": 1.0,
-    "compile_p50_latency_ms": 2.188,
-    "compile_p95_latency_ms": 2.65,
-    "mean_estimated_gemini_4_carbon_cost_usd": 5e-05,
+    "compile_p50_latency_ms": 2.365,
+    "compile_p95_latency_ms": 2.839,
+    "mean_estimated_gemini_4_carbon_cost_usd": 6.7e-05,
     "actual_mock_ci_spend_usd": 0.0
   },
   "thresholds": {

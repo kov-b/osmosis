@@ -1,7 +1,8 @@
 """FastAPI routes for Phase 2-3 Social URL & Text Intake, SSE Stream, Assist & HITL Triage."""
 
 import uuid
-from typing import Annotated
+import weakref
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import StreamingResponse
@@ -23,18 +24,19 @@ from ingestion.url_router import UnsafeUrlError
 
 router = APIRouter(tags=["ingestion"])
 
-_ORCHESTRATOR_BY_REPO_ID: dict[int, IngestionOrchestrator] = {}
+_ORCHESTRATOR_BY_REPO: weakref.WeakKeyDictionary[Any, IngestionOrchestrator] = (
+    weakref.WeakKeyDictionary()
+)
 
 
 def get_ingestion_orchestrator(
     cfg: Annotated[Settings, Depends(get_settings)],
     repo: Annotated[LifestyleRepository, Depends(get_lifestyle_repository)],
 ) -> IngestionOrchestrator:
-    key = id(repo)
-    existing = _ORCHESTRATOR_BY_REPO_ID.get(key)
+    existing = _ORCHESTRATOR_BY_REPO.get(repo)
     if existing is None:
         existing = IngestionOrchestrator(settings=cfg, lifestyle_repo=repo)
-        _ORCHESTRATOR_BY_REPO_ID[key] = existing
+        _ORCHESTRATOR_BY_REPO[repo] = existing
     return existing
 
 

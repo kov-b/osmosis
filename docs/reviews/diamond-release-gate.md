@@ -11,8 +11,8 @@
 | # | Diamond Release Gate Criterion | Evidence / Verifier Artifact | Measured Result | Status |
 | :---: | :--- | :--- | :--- | :---: |
 | **1** | **Clean-Clone One-Command Reproduction** | `Makefile` (`make setup`, `make dev-lite`, `make ci`), `.env.example` | Zero-daemon `MOCK_AI=true` boot & offline-capable `--no-sync` CI | `PASS` |
-| **2** | **Automated Static, Unit, DB & E2E Tests** | `ruff`, `mypy --strict` (`52` files), `eslint`, `tsc`, `pytest` (`42` tests), Playwright (`10` suites) | `0` lint/type errors, `41` passed (`+2/2` live PG16), `10/10` E2E + `0` WCAG AA violations | `PASS` |
-| **3** | **Frozen Golden Dataset & CI Regression Gates** | `evals/datasets/golden_v1.jsonl` (`SHA256: 0322c4db...e528`), `evals/deepeval/run_compiler_eval.py` | `Schema=100%`, `Split F1=0.9961`, `Dual-Axis F1=1.0000`, `Dedupe/Conflict F1=0.9554`, `Faithfulness=0.9895` | `PASS` |
+| **2** | **Automated Static, Unit, DB & E2E Tests** | `ruff`, `mypy --strict` (`57` files), `eslint`, `tsc`, `pytest` (`56` tests), Playwright (`12` suites) | `0` lint/type errors, `55` offline + `2/2` live PG16 passed, `12/12` E2E + `0` WCAG AA violations | `PASS` |
+| **3** | **Frozen Golden Dataset & CI Regression Gates** | `evals/datasets/golden_v1.jsonl` (`SHA256: 0322c4db...e528`), `evals/deepeval/run_compiler_eval.py` | `Schema=100%`, `Split F1=0.9961`, `Dual-Axis F1=0.8988` (`1.0000` aligned), `Dedupe/Conflict F1=0.9554`, `Faithfulness=0.9895` | `PASS` |
 | **4** | **100+ Trace Open & Axial Error Analysis** | `evals/error_analysis/run_trace_error_analysis.py`, `error_analysis_report.md` | `112` traces coded across `FM-00`..`FM-06`; exact 6-node pass lifted `17.86% → 95.54%` | `PASS` |
 | **5** | **Validated Binary Judges (Published TPR/TNR)** | `evals/judges/binary_judges.py`, `validate_judges.py`, `human_calibration_labels.jsonl` (`80` labels) | Macro `TPR = 1.0000`, `TNR = 0.9250` (`>= 0.85` gate) + Rogan-Gladen correction | `PASS` |
 | **6** | **1-Page Scoping Note & Explicit Non-Goals** | `docs/scoping.md` | Target JTBD, 5 explicit non-goals, quantitative launch & rollback triggers | `PASS` |

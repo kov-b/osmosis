@@ -14,6 +14,7 @@ locals {
   managed_secrets = toset([
     "osmosis-database-url-rls",
     "osmosis-gemini-api-key",
+    "osmosis-jwt-secret-key",
     "osmosis-redis-url",
     "osmosis-tavily-api-key",
     "osmosis-neo4j-password",
@@ -67,6 +68,10 @@ resource "google_cloud_run_v2_service" "ai_engine" {
         value = "production"
       }
       env {
+        name  = "REQUIRE_AUTH_IN_PROD"
+        value = "true"
+      }
+      env {
         name  = "MOCK_AI"
         value = "false"
       }
@@ -109,6 +114,15 @@ resource "google_cloud_run_v2_service" "ai_engine" {
         value_source {
           secret_key_ref {
             secret  = google_secret_manager_secret.runtime_secrets["osmosis-gemini-api-key"].secret_id
+            version = "latest"
+          }
+        }
+      }
+      env {
+        name = "JWT_SECRET_KEY"
+        value_source {
+          secret_key_ref {
+            secret  = google_secret_manager_secret.runtime_secrets["osmosis-jwt-secret-key"].secret_id
             version = "latest"
           }
         }

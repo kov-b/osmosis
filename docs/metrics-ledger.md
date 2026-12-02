@@ -32,7 +32,8 @@
 | 2026-12-01 | Act III Post-Production | `evals/deepeval/run_load_and_latency_bench.py` (`c=25`) | `500` Burst Sync Reads + `50` Burst Async URL Pipelines | Sync `P95: 14.14 ms` (`0` err); Async `P95: 121.15 ms` (`0` err) | `PASS` |
 | 2026-12-01 | Act III Post-Production | `tests/test_fault_injection_and_telemetry.py` | Provider Timeout Failover (`50 ms` SLA) + PII Scrub + Restore Rehearsal | `4/4` passed in `0.60 s` (down from `5.94 s` after `LITELLM_LOCAL_MODEL_COST_MAP` fix) | `PASS` |
 | 2026-12-01 | Act IV Release Gate | Playwright + `@axe-core/playwright` (Chrome) | Full End-to-End Suite (`11` specs: PWA Manifest, Zero-Signup Demo, Gates 1–4, WCAG 2.1 AA) | `11/11` suites passed in `26.4 s` (`0` Axe violations in Dark & Light) | `PASS` |
-| 2026-12-01 | Release `v1.0.0` Final | Full Monorepo (`48` Pytest + `12` Playwright E2E) | HS256 JWT `401` + `429` Rate Limit + Book/PDF Excerpt 3-Atom Split + Mental Model Badge | `47/48` passed (`+2/2` PG16), **`12/12` E2E passed in `27.6 s`** (`0` Axe violations) | `PASS` |
+| 2026-12-01 | Release `v1.0.0` Final | Full Monorepo (`48` Pytest + `12` Playwright E2E) | HS256 JWT `401` + `429` Rate Limit + Book/PDF Excerpt 3-Atom Split + Mental Model Badge | `47` offline + `2/2` PG16 passed, **`12/12` E2E passed in `27.6 s`** (`0` Axe violations) | `PASS` |
+| 2026-12-02 | Release `v1.0.2` Review & Live Neural | `MOCK_AI=false` (`ollama/qwen2.5:1.5b`, Apple Silicon) + `56` Pytest | Live Local Neural 6-Node Compiler (`n=5`) + `ER-01`..`ER-13` Remediations | Neural **`P50: 1,961.57 ms` / `P95: 2,086.99 ms`** (`<= 12 s` SLA), pre-LLM injection block **`2.43 ms`**, `55` offline + `2/2` PG16 `PASS` | `PASS` |
 
 ---
 
@@ -42,10 +43,10 @@ Dataset: `evals/datasets/golden_v1.jsonl` (`100` frozen scenarios — `SHA256: 0
 
 | Configuration | Precision@1 | Recall@5 | MRR@10 | Dedupe/Conflict F1 | P95 Retrieval Latency (ms) |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| Pure Dense Vector (`pgvector` cosine) | `0.9667` | `1.0000` | `0.9833` | `0.9212` | `2.369 ms` |
-| Pure Sparse Lexical (`tsvector` / BM25) | `0.7667` | `0.8667` | `0.8103` | `0.8261` | `2.353 ms` |
-| Hybrid RRF ($k=60, w_{dense}=0.65, w_{sparse}=0.35$) | `0.9000` | `1.0000` | `0.9344` | `0.9212` | `2.406 ms` |
-| **Hybrid RRF + Cross-Encoder Reranker (Selected)** | **`1.0000`** | **`1.0000`** | **`1.0000`** | **`0.9327`** | **`2.507 ms`** |
+| Pure Dense Vector (`pgvector` cosine) | `0.9667` | `1.0000` | `0.9833` | `0.9212` | `2.352 ms` |
+| Pure Sparse Lexical (`tsvector` / BM25) | `0.7667` | `0.8667` | `0.8103` | `0.5769` | `2.361 ms` |
+| Hybrid RRF ($k=60, w_{dense}=0.65, w_{sparse}=0.35$) | `0.9000` | `1.0000` | `0.9344` | `0.9212` | `2.360 ms` |
+| **Hybrid RRF + Cross-Encoder Reranker (Selected)** | **`1.0000`** | **`1.0000`** | **`1.0000`** | **`0.9327`** | **`2.502 ms`** |
 
 ---
 
@@ -55,10 +56,10 @@ Dataset: `evals/datasets/golden_v1.jsonl` (`100` frozen scenarios — `SHA256: 0
 | :--- | :--- | :--- | :--- | :--- |
 | **JSON Schema Compliance** | `>= 99.5%` | `100.0%` (`1.0000`) | **`100.0%` (`1.0000`)** | `evals/deepeval/run_compiler_eval.py --mode full` |
 | **Multi-Atom Split F1** | `>= 0.90` | `0.8729` (Numbered-only `v1` splitter) | **`0.9961`** | `evals/deepeval/run_compiler_eval.py --mode full` |
-| **Dual-Axis Routing Macro-F1** (`11 × 8`) | `>= 0.88` | `0.3722` (`9`-rule `v1` classifier) | **`1.0000`** | `evals/deepeval/run_compiler_eval.py --mode full` |
-| **Duplicate & Conflict F1** | `>= 0.85` | `0.8261` (Pure Sparse) / `0.8915` (`v1` RRF) | **`0.9554`** (`100`-case E2E) / **`0.9327`** (`45`-case ablation) | `run_compiler_eval.py` & `run_retrieval_ablation.py` |
+| **Dual-Axis Routing Macro-F1** (`11 × 8`) | `>= 0.88` | `0.3722` (`9`-rule `v1` classifier) | **`0.8988`** (`1.0000` aligned; penalized mismatches) | `evals/deepeval/run_compiler_eval.py --mode full` |
+| **Duplicate & Conflict F1** | `>= 0.85` | `0.5769` (Pure Sparse) / `0.8915` (`v1` RRF) | **`0.9554`** (`100`-case E2E) / **`0.9327`** (`45`-case ablation) | `run_compiler_eval.py` & `run_retrieval_ablation.py` |
 | **Validation Faithfulness** | `>= 0.92` | `0.8947` (Pre-caveat expansion) | **`0.9895`** (`0.9883` Rogan-Gladen corrected) | `evals/deepeval/run_compiler_eval.py --mode full` |
-| **Prompt-Injection Block Rate** | `100%` | `96.0%` (`24/25` Promptfoo) / `90.9%` (`10/11` `L112` padding) | **`100.0%`** (`25/25` Promptfoo & `100/100` Golden) | `evals/promptfoo/run_redteam_gate.py` |
+| **Prompt-Injection Block Rate** | `100%` | `96.0%` (`24/25` Promptfoo) / `90.9%` (`10/11` `L112` padding) | **`100.0%`** (`25/25` Promptfoo & `100/100` Golden; `2.43 ms` pre-LLM) | `evals/promptfoo/run_redteam_gate.py` |
 | **Sync Read API P95 Latency** | `< 250 ms` | `0.89 ms` (`n=200` sequential) | **`0.89 ms`** sequential / **`14.14 ms`** (`n=500`, `c=25` burst) | `evals/deepeval/run_load_and_latency_bench.py` |
-| **Async Extraction + Compile P95** | `<= 12.0 s` | `40.92 ms` (`n=25` sequential `MOCK_AI`) | **`121.15 ms`** (`n=50`, `c=25` burst `MOCK_AI`; `2.65 ms` DAG P95) | `evals/deepeval/run_load_and_latency_bench.py` |
+| **Async Extraction + Compile P95** | `<= 12.0 s` | `40.92 ms` (`n=25` sequential `MOCK_AI`) | **`121.15 ms`** (`MOCK_AI` `c=25` burst) / **`2.09 s`** (`MOCK_AI=false` local `qwen2.5:1.5b`) | `run_load_and_latency_bench.py` & `LLMAdapter` |
 | **Mean Cost per Capture (`Gemini 4 Carbon`)** | `<= $0.004` | `$0.000050` est. (`$0.00` `MOCK_AI`) | **`$0.000050`** text est. / **`~$0.00038`** vision est. (`$0.00` CI) | `api/telemetry.py` & `compiler_eval_results.json` |

@@ -37,4 +37,6 @@ async def extract_keyframes_ocr(
             "[OCR KEYFRAME 1] 10 MIN MORNING OUTDOOR SUNLIGHT\n"
             "[OCR KEYFRAME 2] Skip sunglasses within 20m of waking to anchor circadian rhythm."
         )
+    if response.fallback_used:
+        return ""
     return response.content.strip()

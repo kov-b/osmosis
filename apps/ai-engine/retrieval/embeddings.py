@@ -135,17 +135,25 @@ def compute_deterministic_embedding(text: str) -> list[float]:
 
 async def embed_text(text: str, settings: Settings) -> list[float]:
     """Compute 768-dim embedding via deterministic offline engine or live LiteLLM."""
-    if settings.mock_ai or not settings.gemini_api_key.strip():
+    if settings.mock_ai or settings.llm_provider != "gemini" or not settings.gemini_api_key.strip():
         return compute_deterministic_embedding(text)
 
+    import os
+
+    os.environ.setdefault("LITELLM_LOCAL_MODEL_COST_MAP", "True")
     import litellm
 
-    resp = await litellm.aembedding(
-        model="gemini/text-embedding-004",
-        input=[text],
-        api_key=settings.gemini_api_key,
-    )
-    raw_vec = list(resp.data[0]["embedding"])
+    try:
+        resp = await litellm.aembedding(
+            model="gemini/text-embedding-004",
+            input=[text],
+            api_key=settings.gemini_api_key,
+            timeout=settings.llm_timeout_seconds,
+        )
+        raw_vec = list(resp.data[0]["embedding"])
+    except Exception:
+        return compute_deterministic_embedding(text)
+
     if len(raw_vec) >= EMBEDDING_DIM:
         return _normalize_l2([float(x) for x in raw_vec[:EMBEDDING_DIM]])
     padded = [float(x) for x in raw_vec] + [0.0] * (EMBEDDING_DIM - len(raw_vec))
