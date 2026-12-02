@@ -31,6 +31,7 @@
 | 2026-12-01 | Act III Post-Production | `evals/judges/validate_judges.py` (`80` human labels) | 4 Binary `PASS`/`FAIL` Judges (`TPR` & `TNR` Calibration) | Macro **`TPR: 1.0000`**, Macro **`TNR: 0.9250`** (`Youden's J = 0.9250 >= 0.70`) | `PASS` |
 | 2026-12-01 | Act III Post-Production | `evals/deepeval/run_load_and_latency_bench.py` (`c=25`) | `500` Burst Sync Reads + `50` Burst Async URL Pipelines | Sync `P95: 14.14 ms` (`0` err); Async `P95: 121.15 ms` (`0` err) | `PASS` |
 | 2026-12-01 | Act III Post-Production | `tests/test_fault_injection_and_telemetry.py` | Provider Timeout Failover (`50 ms` SLA) + PII Scrub + Restore Rehearsal | `4/4` passed in `0.60 s` (down from `5.94 s` after `LITELLM_LOCAL_MODEL_COST_MAP` fix) | `PASS` |
+| 2026-12-01 | Act IV Release Gate | Playwright + `@axe-core/playwright` (Chrome) | Full End-to-End Suite (`11` specs: PWA Manifest, Zero-Signup Demo, Gates 1–4, WCAG 2.1 AA) | `11/11` suites passed in `26.4 s` (`0` Axe violations in Dark & Light) | `PASS` |
 
 ---
 

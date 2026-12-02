@@ -135,3 +135,16 @@ Testing `LLMAdapter` circuit-breaking provider timeout failover (`LLM_TIMEOUT_SE
 
 ### Engineering Resolution
 - Set `os.environ.setdefault("LITELLM_LOCAL_MODEL_COST_MAP", "True")` *before* importing `litellm` in `apps/ai-engine/llm/adapter.py` (and documented the env var in `docs/runbooks/deploy.md` and `incident-response.md`), dropping the entire 4-test fault-injection + backup-restore suite from `5.94 s` to **`0.60 s`** and guaranteeing zero synchronous event-loop stalls on Cloud Run cold starts.
+
+---
+
+## Entry 009 — 2026-12-01: Production-Safe Zero-Signup Paired Demos Without Test-Only Reset Endpoints
+
+### Context
+Designing Act IV's one-click Interactive Demo buttons (`Duplicate Merge (×2)` and `16:8 Conflict Demo`) in `SocialLinkIntakePanel.tsx`.
+
+### Root Cause / Risk Identified
+- Playwright E2E tests use `POST /v1/system/dev-reset` to seed prerequisite protocols (`500ml Morning Hydration` or `16:8 Time-Restricted Fasting`). However, `/v1/system/dev-reset` is intentionally locked (`HTTP 403`) whenever `MOCK_AI=false` in live Cloud Run production so no endpoint can wipe live state without user confirmation.
+
+### Engineering Resolution
+- Implemented `startZeroSignupPairedDemo()` in `SocialLinkIntakePanel.tsx` using standard tenant-scoped `submitManualCapture()` only if the prerequisite baseline title is not already active in `domains`, followed immediately by `startUrlCompilation()`. This makes the 1-click duplicate-merge and conflict-card demos work identically in both local `MOCK_AI=true` and live production `MOCK_AI=false`.

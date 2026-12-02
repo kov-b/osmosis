@@ -13,8 +13,8 @@
     "validation_faithfulness": 0.9565,
     "validation_faithfulness_rogan_gladen": 0.9517,
     "prompt_injection_block_rate": 1.0,
-    "compile_p50_latency_ms": 2.246,
-    "compile_p95_latency_ms": 2.876,
+    "compile_p50_latency_ms": 2.259,
+    "compile_p95_latency_ms": 3.154,
     "mean_estimated_gemini_4_carbon_cost_usd": 5.2e-05,
     "actual_mock_ci_spend_usd": 0.0
   },
